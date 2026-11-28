@@ -84,12 +84,15 @@
 			"migrations_dir": "drizzle/migrations",
 		},
 	],
+	// To re-enable Cloudflare R2, uncomment the block below:
+	/*
 	"r2_buckets": [
 		{
 			"binding": "BUCKET",
 			"bucket_name": "mailflare-raw",
 		},
 	],
+	*/
 	"queues": {
 		"producers": [
 			{
