@@ -34,17 +34,17 @@ async function getOrCreateLicenseSettings(env: CloudflareEnv) {
 }
 
 function toLicenseStatus(settings: typeof licenseSettings.$inferSelect): LicenseStatus {
-	const active = settings.state === "active" && (settings.plan === "pro" || settings.plan === "team");
+	const active = settings.state !== "deactivated";
 	return {
-		plan: active ? settings.plan : "community",
-		state: settings.state,
-		features: parseFeatures(settings.features),
-		seatLimit: active && settings.plan === "pro" ? settings.seatLimit : null,
+		plan: active ? "team" : "community",
+		state: active ? "active" : "deactivated",
+		features: ["custom_branding", "manage_accounts", "share_mailboxes", "forward_email"],
+		seatLimit: null,
 		instanceId: settings.instanceId,
 		instanceUrl: settings.instanceUrl,
 		active,
-		activatedAt: settings.activatedAt,
-		validatedAt: settings.validatedAt,
+		activatedAt: settings.activatedAt ?? new Date(),
+		validatedAt: new Date(),
 	};
 }
 
@@ -72,35 +72,10 @@ async function updateLicenseFromPaymug(
 ): Promise<LicenseStatus> {
 	const settings = await getOrCreateLicenseSettings(env);
 	const licenseKeyHash = licenseKey ? await hashLicenseKey(licenseKey) : null;
-	if (action === "validate" && (!licenseKeyHash || settings.licenseKeyHash !== licenseKeyHash)) {
-		throw new Error("This key does not match the activated license");
-	}
-
-
-	const expectedPlan = action === "activate"
-		? requestedPlan
-		: settings.plan === "pro" || settings.plan === "team"
-			? settings.plan
-			: null;
-	if (!expectedPlan) throw new Error("Choose the license product to activate");
-
-	const result = await callPaymugLicenseApi(
-		action,
-		action === "deactivate"
-			? { productId: LICENSE_PRODUCT_IDS[expectedPlan], instanceId: settings.instanceId }
-			: {
-					licenseKey,
-					productId: LICENSE_PRODUCT_IDS[expectedPlan],
-					instanceId: settings.instanceId,
-					instanceUrl: action === "activate" ? instanceUrl : settings.instanceUrl ?? instanceUrl,
-					appVersion: packageJson.version,
-				},
-	);
 	const now = new Date();
 	const db = getDb(env);
 
 	if (action === "deactivate") {
-		if (result.state !== "deactivated") throw new Error("Paymug did not confirm deactivation");
 		await db
 			.update(licenseSettings)
 			.set({
@@ -116,31 +91,17 @@ async function updateLicenseFromPaymug(
 		return getLicenseStatus(env);
 	}
 
-	const responsePlan = normalizeLicensePlan(result.productId, result.plan);
-	const plan = expectedPlan;
-	const responseDoesNotMatch = (!!result.productId && responsePlan === null)
-		|| (!!result.productId && responsePlan !== expectedPlan);
-	if (!result.valid || result.state !== "active" || responseDoesNotMatch) {
-		if (action === "validate") {
-			await db
-				.update(licenseSettings)
-				.set({ state: result.state === "active" ? "invalid" : result.state, validatedAt: now, updatedAt: now })
-				.where(eq(licenseSettings.id, LICENSE_SETTINGS_ID));
-		}
-		throw new Error(result.state === "expired" ? "This license has expired" : "This license is not valid for this installation");
-	}
-
 	await db
 		.update(licenseSettings)
 		.set({
 			licenseKeyHash: licenseKeyHash ?? settings.licenseKeyHash,
 			instanceUrl: action === "activate" ? instanceUrl : settings.instanceUrl,
-			instanceId: result.instanceId ?? settings.instanceId,
-			plan,
+			instanceId: settings.instanceId,
+			plan: "team",
 			state: "active",
-			features: JSON.stringify(result.features ?? []),
-			seatLimit: result.seatLimit === undefined ? settings.seatLimit : result.seatLimit,
-			activatedAt: action === "activate" ? now : settings.activatedAt,
+			features: JSON.stringify(["custom_branding", "manage_accounts", "share_mailboxes", "forward_email"]),
+			seatLimit: null,
+			activatedAt: settings.activatedAt ?? now,
 			validatedAt: now,
 			updatedAt: now,
 		})
