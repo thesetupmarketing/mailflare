@@ -2837,7 +2837,7 @@
 	"dmarc.preview.cancel": "Cancel",
 	"dmarc.preview.working": "Working...",
 	"dmarc.error.generic": "Could not update DMARC reports.",
-	"dmarc.error.ADDRESS_TAKEN": "A mailbox or alias on this domain already uses the local part mailflare-reports.",
+	"dmarc.error.ADDRESS_TAKEN": "A mailbox or alias on this domain already uses the local part qurexmail-reports.",
 	"dmarc.error.RECEIVING_REQUIRED": "Turn on receiving for this domain first.",
 	"dmarc.error.MULTIPLE_DMARC_RECORDS": "This domain has more than one DMARC record. Remove the extra ones first.",
 	"dmarc.error.DNS_FAILED": "Could not change the DMARC record. It was left as it was.",
