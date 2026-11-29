@@ -167,6 +167,9 @@ export function RegisterClient() {
         return;
       }
       setSetupDomain(data.domain.hostname);
+      if (data.domain.zone?.id === "manual") {
+        setSetupSkipDns(true);
+      }
       setSetupEnableSending(managesDns ? usedCachedCheck && enableSending : true);
       setStep(3);
     } catch {

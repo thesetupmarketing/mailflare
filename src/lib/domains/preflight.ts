@@ -36,5 +36,8 @@ export async function preflightSetupDomain(
 	options?: { skipDns?: boolean },
 ): Promise<DomainPreflightResult> {
 	if (options?.skipDns || !hasCloudflareCredentials(env)) return manualDomainPreflight(hostname);
-	return preflightDomain(env, hostname);
+	const normalized = normalizeHostname(hostname);
+	const zone = await findZoneByHostname(env, normalized).catch(() => null);
+	if (!zone) return manualDomainPreflight(normalized);
+	return { hostname: normalized, zone };
 }

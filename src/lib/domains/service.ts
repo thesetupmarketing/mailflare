@@ -5,6 +5,7 @@ import { ensureMailboxDomainRouting } from "@/lib/mailboxes/domain-addresses";
 import { newId } from "@/lib/ids";
 import {
 	disableEmailRouting,
+	findZoneByHostname,
 	getEmailRoutingDns,
 	getEmailRoutingSettings,
 	getSendingSubdomainDns,
@@ -79,20 +80,25 @@ export async function addDomainForUser(
 	}
 	// A re-add provisions the zone again (MX records, Email Routing, receiving provider), so it is an MX change like any other.
 	if (claimedHostname) await assertMxChangeAllowed(env, claimedHostname);
-	if (!options?.skipDns && hasCloudflareCredentials(env)) {
-		const { zone } = await preflightDomain(env, normalizedHostname);
-		const [claimedZone] = await db.select({ userId: domains.userId }).from(domains).where(and(
-			eq(domains.zoneId, zone.id),
-			ne(domains.userId, userId),
-		)).limit(1);
-		if (claimedZone) {
-			throw new Error("Cloudflare zone is already registered to another account");
+	let effectiveSkipDns = options?.skipDns === true;
+	if (!effectiveSkipDns && hasCloudflareCredentials(env)) {
+		const foundZone = await findZoneByHostname(env, normalizedHostname).catch(() => null);
+		if (!foundZone) {
+			effectiveSkipDns = true;
+		} else {
+			const [claimedZone] = await db.select({ userId: domains.userId }).from(domains).where(and(
+				eq(domains.zoneId, foundZone.id),
+				ne(domains.userId, userId),
+			)).limit(1);
+			if (claimedZone) {
+				throw new Error("Cloudflare zone is already registered to another account");
+			}
 		}
 	}
 	// Email Routing is Cloudflare's way of receiving; another provider brings its own MX,
 	// which its setup in the domain page creates once credentials exist.
 	// A skipped-DNS domain is recorded only: nothing receives or sends until the operator picks providers.
-	const skipDns = options?.skipDns === true;
+	const skipDns = effectiveSkipDns;
 	const receivingProvider = skipDns ? "none" : (options?.receivingProvider ?? "cloudflare");
 	// Cloudflare's sending subdomain is only provisioned when Cloudflare is the sender.
 	const requestedSending = skipDns ? "none" : (options?.sendingProvider ?? (options?.enableSending === false ? "none" : "cloudflare"));
@@ -105,6 +111,7 @@ export async function addDomainForUser(
 	}
 	const provisioned = await provisionDomainOnCloudflare(env, hostname, {
 		...options,
+		skipDns,
 		enableSending: requestedSending === "cloudflare",
 		enableRouting: receivingProvider === "cloudflare" ? (options?.enableRouting ?? true) : false,
 		// Routing is skipped for other receivers, so this only reaches the sending step then.
