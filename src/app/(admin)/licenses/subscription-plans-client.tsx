@@ -64,7 +64,7 @@ export function SubscriptionPlansClient({
 			{isOwner && (
 				<div className="rounded-2xl border border-amber-200 bg-amber-50/80 p-4 text-amber-900 shadow-sm flex items-center justify-between">
 					<div>
-						<p className="font-semibold text-sm">👑 Master Owner Account</p>
+						<p className="font-semibold text-sm">Platform System Account</p>
 						<p className="text-xs text-amber-800">
 							You have unlimited master permissions. All features, domains, and mailboxes across all client companies are permanently active.
 						</p>

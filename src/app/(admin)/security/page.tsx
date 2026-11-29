@@ -84,7 +84,7 @@ export default function OrganizationSecurityPage() {
 				<div>
 					<div className="flex items-center gap-2">
 						<span className={`rounded-full px-3 py-1 text-xs font-semibold ${isOwner ? "bg-amber-100 text-amber-900" : "bg-blue-100 text-blue-900"}`}>
-							{isOwner ? "👑 Master Owner — Platform Security" : "🏢 Company Admin — Security Hub"}
+							{isOwner ? "Platform Security" : "Organization Security"}
 						</span>
 						<span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-xs font-medium text-emerald-700">
 							<ShieldCheck className="h-3.5 w-3.5" /> High Trust Protection
@@ -301,8 +301,8 @@ export default function OrganizationSecurityPage() {
 								<div>
 									<div className="flex items-center gap-2">
 										<span className="font-semibold text-neutral-900 text-sm">{acc.name || acc.email}</span>
-										<span className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${acc.isPrimaryAdmin ? "bg-amber-100 text-amber-900" : acc.role === "admin" ? "bg-purple-100 text-purple-800" : "bg-neutral-100 text-neutral-600"}`}>
-											{acc.isPrimaryAdmin ? "👑 Master Owner" : acc.role === "admin" ? "🏢 Company Admin" : "Employee"}
+										<span className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${acc.isPrimaryAdmin ? "bg-amber-100 text-amber-900" : acc.role === "admin" ? "bg-blue-100 text-blue-800" : "bg-neutral-100 text-neutral-600"}`}>
+											{acc.isPrimaryAdmin ? "System Admin" : acc.role === "admin" ? "Org Admin" : "Member"}
 										</span>
 									</div>
 									<span className="text-xs text-neutral-500">{acc.email}</span>

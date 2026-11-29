@@ -319,10 +319,10 @@ export default function DomainsPage() {
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <span className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold ${isOwner ? "bg-amber-100 text-amber-900" : "bg-blue-100 text-blue-900"}`}>
-            {isOwner ? "👑 Master Owner — Global DNS" : "🏢 Company Admin — Domain Management"}
+            {isOwner ? "Platform Infrastructure" : "Organization Domains"}
           </span>
           <h1 className="mt-2 text-2xl md:text-3xl font-semibold text-neutral-900">
-            {isOwner ? "Global Domains & DNS Zones" : "Company Domains & DNS"}
+            {isOwner ? "Global Domains & DNS Zones" : "Domains & DNS"}
           </h1>
           <p className="mt-1 text-sm text-neutral-500">
             {isOwner

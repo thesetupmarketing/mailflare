@@ -54,7 +54,7 @@ const navSections: AdminNavSectionDef[] = [
     links: [
       {
         href: "/admin",
-        labelOwner: "Master Dashboard",
+        labelOwner: "Platform Dashboard",
         labelCompany: "Admin Console",
         icon: Settings,
       },
@@ -67,8 +67,8 @@ const navSections: AdminNavSectionDef[] = [
     links: [
       {
         href: "/accounts",
-        labelOwner: "Client Organizations & Users",
-        labelCompany: "Users & Employees",
+        labelOwner: "Organizations & Users",
+        labelCompany: "Users & Directory",
         icon: Users,
       },
       {
@@ -158,8 +158,8 @@ const navSections: AdminNavSectionDef[] = [
       {
         href: "/branding",
         labelOwner: "White-Label Branding",
-        labelCompany: "Company Branding & Logo",
         icon: Palette,
+        permission: "primary",
       },
       {
         href: "/general",
@@ -224,7 +224,7 @@ export function AdminNav({ className }: { className?: string }) {
   }
 
   return (
-    <SidebarScaffold className={className} header={<SidebarHeader href="/inbox" label={isOwner ? "👑 Master Owner" : "🏢 Company Admin"} />} footer={<SidebarFooter />}>
+    <SidebarScaffold className={className} header={<SidebarHeader href="/inbox" label={isOwner ? "Platform Console" : "Admin Console"} />} footer={<SidebarFooter />}>
       <div className={cn("space-y-4", minimal && "space-y-2 pl-1")}>
         {navSections.map((section, sectionIndex) => {
           const links = section.links.filter(canSee).map((link): NavLink => ({

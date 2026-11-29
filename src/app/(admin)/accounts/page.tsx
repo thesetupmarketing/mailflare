@@ -2,7 +2,7 @@
 
 import { mobilePrimaryActionClass } from "@/components/page-header-utils";
 import { useEffect, useState } from "react";
-import { Plus } from "@/components/icons";
+import { Plus, Search } from "@/components/icons";
 import { useLanguage } from "@/components/language-provider";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -48,6 +48,7 @@ export default function AccountsPage() {
 	const [deleteOpen, setDeleteOpen] = useState(false);
 	const [restoringId, setRestoringId] = useState<string | null>(null);
 	const [filter, setFilter] = useState<"all" | "admins" | "employees" | "mfa_on" | "mfa_off">("all");
+	const [searchQuery, setSearchQuery] = useState("");
 	const isOwner = !!currentUser?.isPrimaryAdmin;
 
 	async function loadAccounts() {
@@ -113,7 +114,9 @@ export default function AccountsPage() {
 	}
 
 	const seatsFull = !!seats && seats.limit !== null && seats.used >= seats.limit;
+	const q = searchQuery.trim().toLowerCase();
 	const filteredAccounts = accounts.filter((acc) => {
+		if (q && !acc.name.toLowerCase().includes(q) && !acc.email.toLowerCase().includes(q)) return false;
 		if (filter === "admins") return acc.role === "admin";
 		if (filter === "employees") return acc.role !== "admin";
 		if (filter === "mfa_on") return !!acc.mfaActive;
@@ -125,37 +128,48 @@ export default function AccountsPage() {
 		<div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
 			<div>
 				<span className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold ${isOwner ? "bg-amber-100 text-amber-900" : "bg-blue-100 text-blue-900"}`}>
-					{isOwner ? "👑 Master Owner — Global Tenants" : "🏢 Company Admin — Organization Directory"}
+					{isOwner ? "Platform Directory" : "Organization Directory"}
 				</span>
 				<h1 className="mt-2 text-2xl md:text-3xl font-semibold text-neutral-900">
-					{isOwner ? "Client Organizations & Users" : "Organization Directory & Employees"}
+					{isOwner ? "Organizations & Users" : "Users & Directory"}
 				</h1>
 				<p className="mt-1 text-sm text-neutral-500">
 					{isOwner
-						? "Supervise all registered client companies, company admins, and user accounts across the platform."
-						: "Provision employee email accounts, monitor 2FA compliance, and manage organization seats."}
+						? "Supervise all registered tenant organizations, domain admins, and user accounts across the platform."
+						: "Provision user email accounts, monitor 2FA compliance, and manage organization seats."}
 				</p>
 				{seats && seats.limit !== null && <p className={`mt-1 text-sm ${seatsFull ? "text-amber-700" : "text-neutral-500"}`}>{t("accounts.seatsUsed", { used: seats.used, limit: seats.limit })}{seatsFull ? ` ${t("accounts.seatsFull")}` : ""}</p>}
 			</div>
-			{!teamRequired && canManage && <Button disabled={seatsFull} className={mobilePrimaryActionClass} onClick={() => setCreateOpen(true)}><Plus className="h-4 w-4" />{isOwner ? "Add Client / User" : "Add Employee"}</Button>}
+			{!teamRequired && canManage && <Button disabled={seatsFull} className={mobilePrimaryActionClass} onClick={() => setCreateOpen(true)}><Plus className="h-4 w-4" />{isOwner ? "Add User / Admin" : "Add User"}</Button>}
 		</div>
-		<div className="flex flex-wrap items-center gap-2">
-			{[
-				{ id: "all", label: `All (${accounts.length})` },
-				...(isOwner ? [{ id: "admins", label: `Company Admins (${accounts.filter((a) => a.role === "admin").length})` }] : []),
-				{ id: "employees", label: `Employees (${accounts.filter((a) => a.role !== "admin").length})` },
-				{ id: "mfa_on", label: `🛡️ 2FA Active (${accounts.filter((a) => a.mfaActive).length})` },
-				{ id: "mfa_off", label: `2FA Off (${accounts.filter((a) => !a.mfaActive).length})` },
-			].map((item) => (
-				<button
-					key={item.id}
-					type="button"
-					onClick={() => setFilter(item.id as typeof filter)}
-					className={`rounded-full px-3 py-1 text-xs font-medium transition ${filter === item.id ? "bg-neutral-900 text-white" : "bg-white text-neutral-600 border border-neutral-200 hover:bg-neutral-50"}`}
-				>
-					{item.label}
-				</button>
-			))}
+		<div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+			<div className="flex flex-wrap items-center gap-2">
+				{[
+					{ id: "all", label: `All (${accounts.length})` },
+					...(isOwner ? [{ id: "admins", label: `Admins (${accounts.filter((a) => a.role === "admin").length})` }] : []),
+					{ id: "employees", label: `Members (${accounts.filter((a) => a.role !== "admin").length})` },
+					{ id: "mfa_on", label: `🛡️ 2FA Active (${accounts.filter((a) => a.mfaActive).length})` },
+					{ id: "mfa_off", label: `2FA Off (${accounts.filter((a) => !a.mfaActive).length})` },
+				].map((item) => (
+					<button
+						key={item.id}
+						type="button"
+						onClick={() => setFilter(item.id as typeof filter)}
+						className={`rounded-full px-3 py-1 text-xs font-medium transition ${filter === item.id ? "bg-neutral-900 text-white" : "bg-white text-neutral-600 border border-neutral-200 hover:bg-neutral-50"}`}
+					>
+						{item.label}
+					</button>
+				))}
+			</div>
+			<div className="relative w-full sm:w-64">
+				<Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-neutral-400" />
+				<Input
+					value={searchQuery}
+					onChange={(e) => setSearchQuery(e.target.value)}
+					placeholder="Search name or email..."
+					className="h-9 rounded-full bg-white pl-9 text-sm"
+				/>
+			</div>
 		</div>
 		{message && !createOpen && <p role="alert" className="text-sm text-red-600">{message}</p>}
 		<div className="relative">{teamRequired && <LicenseRequiredOverlay required="Pro or Team"><div className="min-h-48 rounded-3xl bg-white" /></LicenseRequiredOverlay>}

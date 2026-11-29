@@ -15,6 +15,7 @@ import {
 	Mail,
 	Palette,
 	Route,
+	Search,
 	ShieldAlert,
 	ShieldCheck,
 	Sparkles,
@@ -22,15 +23,18 @@ import {
 } from "@/components/icons";
 import { AdminUpdateCard } from "@/components/admin-update-card";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
 import { useCurrentUser } from "@/hooks/use-current-user";
 import { authFetch } from "@/lib/auth/client";
 
 export default function AdminSettingsPage() {
 	const user = useCurrentUser();
 	const isOwner = user?.isPrimaryAdmin ?? false;
+	const [search, setSearch] = useState("");
 
 	const [stats, setStats] = useState({
 		accountsCount: 0,
+		mfaActiveCount: 0,
 		domainsCount: 0,
 		mailboxesCount: 0,
 		primaryDomain: "",
@@ -57,9 +61,10 @@ export default function AdminSettingsPage() {
 
 				setStats({
 					accountsCount: accountsList.length,
+					mfaActiveCount: accountsList.filter((a: { mfaActive?: boolean }) => a.mfaActive).length,
 					domainsCount: domainsList.length,
 					mailboxesCount: mailboxesList.length,
-					primaryDomain: domainsList[0]?.hostname || (user?.email ? user.email.split("@")[1] : "company.com"),
+					primaryDomain: domainsList[0]?.hostname || (user?.email ? user.email.split("@")[1] : "organization"),
 					seatLimit: accountsData?.seats?.limit ?? null,
 					loading: false,
 				});
@@ -149,12 +154,6 @@ export default function AdminSettingsPage() {
 			icon: Route,
 		},
 		{
-			href: "/branding",
-			title: "Company Branding & Logo",
-			description: "Customize your enterprise company name, portal logo, and appearance.",
-			icon: Palette,
-		},
-		{
 			href: "/agent",
 			title: "AI Assistant & Rules",
 			description: "Configure automated smart triage, AI drafted replies, and organizational mail rules.",
@@ -237,6 +236,15 @@ export default function AdminSettingsPage() {
 		},
 	];
 
+	const q = search.trim().toLowerCase();
+	const matchModule = (item: { title: string; description: string; href: string }) =>
+		!q || item.title.toLowerCase().includes(q) || item.description.toLowerCase().includes(q) || item.href.toLowerCase().includes(q);
+
+	const filteredOwnerModules = ownerMasterModules.filter(matchModule);
+	const filteredDirectoryModules = companyDirectoryModules.filter(matchModule);
+	const filteredSecurityModules = companySecurityModules.filter(matchModule);
+	const filteredIntegrationsModules = companyIntegrationsModules.filter(matchModule);
+
 	return (
 		<div className="space-y-8">
 			{/* Top Enterprise Banner */}
@@ -245,19 +253,19 @@ export default function AdminSettingsPage() {
 					<div className="space-y-1">
 						<div className="flex items-center gap-2">
 							<span className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold ${isOwner ? "bg-amber-100 text-amber-900" : "bg-blue-100 text-blue-900"}`}>
-								{isOwner ? "👑 Master Super Admin" : "🏢 Enterprise Company Admin"}
+								{isOwner ? "Platform Console" : "Workspace Admin Console"}
 							</span>
 							<span className="inline-flex items-center gap-1 text-xs font-medium text-emerald-700 bg-emerald-50 px-2.5 py-0.5 rounded-full border border-emerald-200">
 								<CheckCircle2 className="h-3 w-3" /> System Operational
 							</span>
 						</div>
 						<h1 className="text-2xl md:text-3xl font-semibold tracking-tight text-neutral-900">
-							{isOwner ? "Master Owner Control Center" : `${stats.primaryDomain.toUpperCase()} Admin Console`}
+							{isOwner ? "Platform Control Center" : `${stats.primaryDomain.toUpperCase()} Admin Console`}
 						</h1>
 						<p className="text-sm text-neutral-500">
 							{isOwner
-								? "Platform-wide executive administration: client organizations, domains, mailboxes, and monetization."
-								: "Google Workspace & Microsoft 365 style enterprise domain administration."}
+								? "Global infrastructure supervision: tenant organizations, DNS zones, platform security, and billing."
+								: "Manage users, custom domains, 2FA/MFA security policies, AI triage, and billing in one place."}
 						</p>
 					</div>
 
@@ -295,10 +303,23 @@ export default function AdminSettingsPage() {
 						<p className="mt-0.5 text-xs text-neutral-400">Personal & Shared</p>
 					</div>
 					<div className="rounded-2xl border border-neutral-100 bg-neutral-50/60 p-4">
-						<p className="text-xs font-medium text-neutral-500">{isOwner ? "Platform Tier" : "Workspace Plan"}</p>
-						<p className="mt-1 text-2xl font-bold text-neutral-900">{isOwner ? "Unlimited" : "Business Pro"}</p>
-						<p className="mt-0.5 text-xs text-neutral-400">{isOwner ? "Master License" : "Annual Billing"}</p>
+						<p className="text-xs font-medium text-neutral-500">2FA / MFA Adoption</p>
+						<p className="mt-1 text-2xl font-bold text-neutral-900">
+							{stats.loading ? "—" : `${stats.accountsCount ? Math.round((stats.mfaActiveCount / stats.accountsCount) * 100) : 0}%`}
+						</p>
+						<p className="mt-0.5 text-xs text-neutral-400">{stats.mfaActiveCount} of {stats.accountsCount} protected</p>
 					</div>
+				</div>
+
+				{/* Quick Search Bar */}
+				<div className="relative mt-5">
+					<Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-neutral-400" />
+					<Input
+						value={search}
+						onChange={(e) => setSearch(e.target.value)}
+						placeholder="Quick jump to any setting (e.g. 2FA, DNS, spam, webhooks, AI, billing, backups)..."
+						className="h-10 rounded-2xl bg-neutral-50/80 pl-10 text-sm"
+					/>
 				</div>
 			</div>
 
@@ -353,9 +374,18 @@ export default function AdminSettingsPage() {
 				<div className="space-y-4">
 					<h2 className="text-lg font-semibold text-neutral-900">Platform Management Modules</h2>
 					<div className="grid gap-4 sm:grid-cols-2">
-						{ownerMasterModules.map((item) => {
+						{filteredOwnerModules.map((item) => {
 							const Icon = item.icon;
-							return (
+							const q = search.trim().toLowerCase();
+	const matchModule = (item: { title: string; description: string; href: string }) =>
+		!q || item.title.toLowerCase().includes(q) || item.description.toLowerCase().includes(q) || item.href.toLowerCase().includes(q);
+
+	const filteredOwnerModules = ownerMasterModules.filter(matchModule);
+	const filteredDirectoryModules = companyDirectoryModules.filter(matchModule);
+	const filteredSecurityModules = companySecurityModules.filter(matchModule);
+	const filteredIntegrationsModules = companyIntegrationsModules.filter(matchModule);
+
+	return (
 								<Link key={item.href} href={item.href} className="group">
 									<Card className="h-full rounded-3xl border border-neutral-200/70 bg-white p-6 shadow-xs transition hover:border-amber-300 hover:bg-amber-50/20">
 										<CardHeader className="flex-row items-center gap-4 space-y-0 py-0">
@@ -382,12 +412,22 @@ export default function AdminSettingsPage() {
 				</div>
 			) : (
 				<div className="space-y-6">
+					{filteredDirectoryModules.length > 0 && (
 					<div>
 						<h2 className="text-lg font-semibold text-neutral-900">Directory & Organization</h2>
 						<div className="mt-3 grid gap-4 sm:grid-cols-3">
-							{companyDirectoryModules.map((item) => {
+							{filteredDirectoryModules.map((item) => {
 								const Icon = item.icon;
-								return (
+								const q = search.trim().toLowerCase();
+	const matchModule = (item: { title: string; description: string; href: string }) =>
+		!q || item.title.toLowerCase().includes(q) || item.description.toLowerCase().includes(q) || item.href.toLowerCase().includes(q);
+
+	const filteredOwnerModules = ownerMasterModules.filter(matchModule);
+	const filteredDirectoryModules = companyDirectoryModules.filter(matchModule);
+	const filteredSecurityModules = companySecurityModules.filter(matchModule);
+	const filteredIntegrationsModules = companyIntegrationsModules.filter(matchModule);
+
+	return (
 									<Link key={item.href} href={item.href} className="group">
 										<Card className="h-full rounded-3xl border border-neutral-200/70 bg-white p-6 shadow-xs transition hover:border-blue-300 hover:bg-blue-50/30">
 											<div className="flex items-center justify-between">
@@ -408,13 +448,24 @@ export default function AdminSettingsPage() {
 							})}
 						</div>
 					</div>
+					)}
 
+					{filteredSecurityModules.length > 0 && (
 					<div>
 						<h2 className="text-lg font-semibold text-neutral-900">Security, Routing & Compliance</h2>
 						<div className="mt-3 grid gap-4 sm:grid-cols-3">
-							{companySecurityModules.map((item) => {
+							{filteredSecurityModules.map((item) => {
 								const Icon = item.icon;
-								return (
+								const q = search.trim().toLowerCase();
+	const matchModule = (item: { title: string; description: string; href: string }) =>
+		!q || item.title.toLowerCase().includes(q) || item.description.toLowerCase().includes(q) || item.href.toLowerCase().includes(q);
+
+	const filteredOwnerModules = ownerMasterModules.filter(matchModule);
+	const filteredDirectoryModules = companyDirectoryModules.filter(matchModule);
+	const filteredSecurityModules = companySecurityModules.filter(matchModule);
+	const filteredIntegrationsModules = companyIntegrationsModules.filter(matchModule);
+
+	return (
 									<Link key={item.href} href={item.href} className="group">
 										<Card className="h-full rounded-3xl border border-neutral-200/70 bg-white p-6 shadow-xs transition hover:border-blue-300 hover:bg-blue-50/30">
 											<div className="flex items-center justify-between">
@@ -435,13 +486,24 @@ export default function AdminSettingsPage() {
 							})}
 						</div>
 					</div>
+					)}
 
+					{filteredIntegrationsModules.length > 0 && (
 					<div>
 						<h2 className="text-lg font-semibold text-neutral-900">Integrations, AI & Domain Configuration</h2>
 						<div className="mt-3 grid gap-4 sm:grid-cols-3">
-							{companyIntegrationsModules.map((item) => {
+							{filteredIntegrationsModules.map((item) => {
 								const Icon = item.icon;
-								return (
+								const q = search.trim().toLowerCase();
+	const matchModule = (item: { title: string; description: string; href: string }) =>
+		!q || item.title.toLowerCase().includes(q) || item.description.toLowerCase().includes(q) || item.href.toLowerCase().includes(q);
+
+	const filteredOwnerModules = ownerMasterModules.filter(matchModule);
+	const filteredDirectoryModules = companyDirectoryModules.filter(matchModule);
+	const filteredSecurityModules = companySecurityModules.filter(matchModule);
+	const filteredIntegrationsModules = companyIntegrationsModules.filter(matchModule);
+
+	return (
 									<Link key={item.href} href={item.href} className="group">
 										<Card className="h-full rounded-3xl border border-neutral-200/70 bg-white p-6 shadow-xs transition hover:border-blue-300 hover:bg-blue-50/30">
 											<div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-neutral-100 text-neutral-700 group-hover:scale-105 group-hover:bg-blue-100 group-hover:text-blue-700 transition">
@@ -455,6 +517,7 @@ export default function AdminSettingsPage() {
 							})}
 						</div>
 					</div>
+					)}
 				</div>
 			)}
 		</div>

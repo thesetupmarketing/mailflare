@@ -144,10 +144,10 @@ export default function MailboxesPage() {
 			<div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
 				<div>
 					<span className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold ${isOwner ? "bg-amber-100 text-amber-900" : "bg-blue-100 text-blue-900"}`}>
-						{isOwner ? "👑 Master Owner — Platform Mailboxes" : "🏢 Company Admin — Mailboxes & Aliases"}
+						{isOwner ? "Platform Directory" : "Organization Mailboxes"}
 					</span>
 					<h1 className="mt-2 text-2xl md:text-3xl font-semibold text-neutral-900">
-						{isOwner ? "All System Mailboxes" : "Company Mailboxes & Shared Inboxes"}
+						{isOwner ? "All System Mailboxes" : "Mailboxes & Shared Inboxes"}
 					</h1>
 					<p className="mt-1 text-sm text-neutral-500">
 						{isOwner

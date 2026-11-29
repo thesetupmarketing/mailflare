@@ -260,7 +260,7 @@ export function RegisterClient() {
         isTenantRegistration
           ? step === 2
             ? "Register Company Domain"
-            : "Create Company Admin Account"
+            : "Create Organization Admin Account"
           : step === 1
             ? t("setup.prepareTitle")
             : showDomainStep

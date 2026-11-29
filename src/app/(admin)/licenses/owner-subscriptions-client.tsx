@@ -40,14 +40,14 @@ export function OwnerSubscriptionsClient({
 							👑
 						</span>
 						<div>
-							<h2 className="text-xl font-bold text-neutral-900">Platform Owner Revenue & Subscriptions</h2>
+							<h2 className="text-xl font-bold text-neutral-900">Platform Revenue & Client Subscriptions</h2>
 							<p className="text-sm text-neutral-600">
-								You are the Master Super Admin. Client companies pay you directly; your master license is permanently unlimited.
+								Platform-wide billing control. Client organizations subscribe directly; your system license is permanently unlimited.
 							</p>
 						</div>
 					</div>
 					<Badge className="w-fit bg-amber-600 px-3 py-1 text-xs font-semibold text-white hover:bg-amber-700">
-						Master Super Admin
+						System Admin
 					</Badge>
 				</div>
 			</div>

@@ -22,6 +22,7 @@ import { ShortcutsProvider } from "@/components/shortcuts";
 import { RouteTitle } from "@/components/route-title";
 
 const primaryOnlyPrefixes = [
+  "/branding",
   "/backups/restore",
 ];
 
