@@ -47,6 +47,8 @@ export default function MailboxesPage() {
 	const [localPart, setLocalPart] = useState("");
 	const [domainId, setDomainId] = useState("");
 	const [ownerUserId, setOwnerUserId] = useState("");
+	const [ownerMode, setOwnerMode] = useState<"existing" | "new">("new");
+	const [newUserPassword, setNewUserPassword] = useState("");
 	const [mailboxType, setMailboxType] = useState<"personal" | "shared">("personal");
 	const [createOpen, setCreateOpen] = useState(false);
 
@@ -82,7 +84,7 @@ export default function MailboxesPage() {
 
 	useEffect(() => {
 		if (!createOpen) return;
-		if (!displayName && accountUserName?.trim()) {
+		if (ownerMode === "existing" && !displayName && accountUserName?.trim()) {
 			setDisplayName(accountUserName.trim());
 		}
 		if (!ownerUserId && accountUserId) {
@@ -91,7 +93,7 @@ export default function MailboxesPage() {
 		if (!domainId && domains.data?.domains?.[0]?.id) {
 			setDomainId(domains.data.domains[0].id);
 		}
-	}, [createOpen, accountUserId, accountUserName, domains.data?.domains, displayName, ownerUserId, domainId]);
+	}, [createOpen, ownerMode, accountUserId, accountUserName, domains.data?.domains, displayName, ownerUserId, domainId]);
 
 	const mailboxes = useQuery({
 		queryKey: ["mailboxes"],
@@ -104,6 +106,30 @@ export default function MailboxesPage() {
 
 	const create = useMutation({
 		mutationFn: async () => {
+			if (mailboxType === "personal" && ownerMode === "new") {
+				const res = await authFetch("/api/accounts", {
+					method: "POST",
+					headers: { "Content-Type": "application/json" },
+					body: JSON.stringify({
+						username: localPart.trim(),
+						domainId,
+						name: displayName.trim(),
+						password: newUserPassword,
+						role: "user",
+						useAllDomains: true,
+						aliases: [],
+					}),
+				});
+				const json = (await res.json().catch(() => ({}))) as { account?: { mailboxId?: string; id?: string }; error?: unknown };
+				if (!res.ok) {
+					const errMsg = typeof json.error === "string" ? json.error : t("accounts.checkDetails");
+					throw new Error(errMsg);
+				}
+				setDisplayName("");
+				setLocalPart("");
+				setNewUserPassword("");
+				return json.account?.mailboxId;
+			}
 			const res = await authFetch("/api/mailboxes", {
 				method: "POST",
 				headers: { "Content-Type": "application/json" },
@@ -127,6 +153,7 @@ export default function MailboxesPage() {
 			clearMailboxesCache();
 			setCreateOpen(false);
 			qc.invalidateQueries({ queryKey: ["mailboxes"] });
+			qc.invalidateQueries({ queryKey: ["accounts", "mailbox-owners"] });
 			if (mailboxType === "shared" && mailboxId) router.push(`${base}/${mailboxId}`);
 			setMailboxType("personal");
 		},
@@ -190,25 +217,48 @@ export default function MailboxesPage() {
 								</div>
 							)}
 							{mailboxType === "personal" ? (
-							<div className="space-y-2">
-								<Label htmlFor="mailbox-owner">{t("mailboxes.account")}</Label>
-								<Select
-									id="mailbox-owner"
-									value={ownerUserId}
-									onChange={(event) => {
-										const owner = mailboxOwners.find((item) => item.id === event.target.value);
-										setOwnerUserId(event.target.value);
-										if (owner) setDisplayName(owner.name);
-									}}
-									containerClassName="flex w-full rounded-none border-0 p-0"
-										className="h-10 rounded-md border border-neutral-200 bg-white px-3 text-sm shadow-sm shadow-neutral-200/50 focus-visible:border-blue-600"
-								>
-									{mailboxOwners.map((owner) => (
-										<option key={owner.id} value={owner.id}>
-											{owner.name} ({owner.email})
-										</option>
-									))}
-								</Select>
+							<div className="space-y-4">
+								<div className="grid grid-cols-2 gap-1.5 rounded-xl bg-neutral-100 p-1">
+									<button
+										type="button"
+										onClick={() => {
+											setOwnerMode("new");
+											setDisplayName("");
+										}}
+										className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${ownerMode === "new" ? "bg-white text-neutral-900 shadow-2xs" : "text-neutral-600 hover:text-neutral-900"}`}
+									>
+										Create New User
+									</button>
+									<button
+										type="button"
+										onClick={() => setOwnerMode("existing")}
+										className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${ownerMode === "existing" ? "bg-white text-neutral-900 shadow-2xs" : "text-neutral-600 hover:text-neutral-900"}`}
+									>
+										Existing User
+									</button>
+								</div>
+								{ownerMode === "existing" && (
+									<div className="space-y-2">
+										<Label htmlFor="mailbox-owner">{t("mailboxes.account")}</Label>
+										<Select
+											id="mailbox-owner"
+											value={ownerUserId}
+											onChange={(event) => {
+												const owner = mailboxOwners.find((item) => item.id === event.target.value);
+												setOwnerUserId(event.target.value);
+												if (owner) setDisplayName(owner.name);
+											}}
+											containerClassName="flex w-full rounded-none border-0 p-0"
+											className="h-10 rounded-md border border-neutral-200 bg-white px-3 text-sm shadow-sm shadow-neutral-200/50 focus-visible:border-blue-600"
+										>
+											{mailboxOwners.map((owner) => (
+												<option key={owner.id} value={owner.id}>
+													{owner.name} ({owner.email})
+												</option>
+											))}
+										</Select>
+									</div>
+								)}
 							</div>
 							) : (
 								<p className="rounded-2xl bg-blue-50 px-4 py-3 text-sm text-blue-800">
@@ -251,6 +301,19 @@ export default function MailboxesPage() {
 									</Select>
 								</div>
 							</div>
+							{mailboxType === "personal" && ownerMode === "new" && (
+								<div className="space-y-2">
+									<Label htmlFor="mailbox-user-password">User Password (min 8 characters)</Label>
+									<Input
+										id="mailbox-user-password"
+										type="password"
+										minLength={8}
+										value={newUserPassword}
+										onChange={(event) => setNewUserPassword(event.target.value)}
+										placeholder="Enter password for user sign-in"
+									/>
+								</div>
+							)}
 							{create.isError && (
 								<p role="alert" className="text-sm text-red-600">{(create.error as Error).message}</p>
 							)}
@@ -261,9 +324,16 @@ export default function MailboxesPage() {
 							)}
 							<Button
 								onClick={() => create.mutate()}
-								disabled={(mailboxType === "personal" && !ownerUserId) || !displayName.trim() || !domainId || !localPart || create.isPending}
+								disabled={
+									(mailboxType === "personal" && ownerMode === "existing" && !ownerUserId) ||
+									(mailboxType === "personal" && ownerMode === "new" && newUserPassword.length < 8) ||
+									!displayName.trim() ||
+									!domainId ||
+									!localPart ||
+									create.isPending
+								}
 							>
-								{create.isPending ? t("accounts.creating") : t("mailboxes.createButton")}
+								{create.isPending ? t("accounts.creating") : mailboxType === "personal" && ownerMode === "new" ? "Create User & Mailbox" : t("mailboxes.createButton")}
 							</Button>
 						</div>
 					</DialogContent>

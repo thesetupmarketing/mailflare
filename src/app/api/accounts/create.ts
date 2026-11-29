@@ -32,6 +32,7 @@ export async function createAccountResponse(env: CloudflareEnv, actor: AccountAd
 	const primaryDomain = await getDomainForAdmin(db, actor, input.domainId);
 	if (!primaryDomain) return NextResponse.json({ error: "Domain not found" }, { status: 404 });
 	const username = input.username.toLowerCase().trim();
+	const displayName = input.name?.trim() || username;
 	const email = `${username}@${primaryDomain.hostname}`;
 	const requested = [{ domainId: primaryDomain.id, localPart: username }, ...input.aliases];
 	const ownedDomains = actor.isPrimaryAdmin
@@ -69,13 +70,13 @@ export async function createAccountResponse(env: CloudflareEnv, actor: AccountAd
 
 	const userId = newId("usr");
 	const mailboxId = newId("mbx");
-	const mailbox = { id: mailboxId, userId, domainId: primaryDomain.id, localPart: username, displayName: username, useAllDomains: input.useAllDomains };
+	const mailbox = { id: mailboxId, userId, domainId: primaryDomain.id, localPart: username, displayName, useAllDomains: input.useAllDomains };
 	const changes: CfEmailRoutingRuleChange[] = [];
 	let inserted = false;
 	try {
 		const isNewAdmin = input.role === "admin";
 		const accountInsert = db.insert(users).values({
-			id: userId, email, passwordHash: hashPassword(input.password), name: username,
+			id: userId, email, passwordHash: hashPassword(input.password), name: displayName,
 			role: input.role, createdByUserId: adminUserId, remoteContentMode: "ask",
 			canManageMailboxes: isNewAdmin,
 			canManageDomains: isNewAdmin,
