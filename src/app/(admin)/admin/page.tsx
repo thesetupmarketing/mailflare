@@ -81,6 +81,40 @@ const sections: AdminSection[] = [
 export default function AdminSettingsPage() {
 	const { t } = useLanguage();
 	const user = useCurrentUser();
+	const isOwner = user?.isPrimaryAdmin ?? false;
+
+	const companySections = [
+		{
+			href: "/accounts",
+			title: "Users & Employees",
+			description: "Add, edit, or remove employee email accounts for your company.",
+			icon: Users,
+		},
+		{
+			href: "/domains",
+			title: "Company Domain & DNS",
+			description: "Verify and monitor your custom domain, MX, and SPF records.",
+			icon: Globe2,
+		},
+		{
+			href: "/mailboxes",
+			title: "Mailboxes & Aliases",
+			description: "Configure individual employee inboxes and shared company addresses.",
+			icon: Mail,
+		},
+		{
+			href: "/licenses",
+			title: "Subscription & Billing",
+			description: "Manage your company's subscription plan, seats, credit card, and invoices.",
+			icon: BadgeDollarSign,
+		},
+		{
+			href: "/deliverability",
+			title: "Deliverability & Reputation",
+			description: "Monitor email deliverability health and DMARC reports.",
+			icon: Globe2,
+		},
+	];
 
 	function canSee(section: AdminSection): boolean {
 		if (!section.permission) return true;
@@ -93,32 +127,69 @@ export default function AdminSettingsPage() {
 	return (
 		<div>
 			<div className="mb-8">
-				<h1 className="text-2xl md:text-3xl font-medium text-neutral-900">{t("admin.title")}</h1>
+				<div className="flex items-center gap-2">
+					<h1 className="text-2xl md:text-3xl font-medium text-neutral-900">
+						{isOwner ? "👑 Master Owner Control Center" : "🏢 Company Admin Console"}
+					</h1>
+					<span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${isOwner ? "bg-amber-100 text-amber-900" : "bg-blue-100 text-blue-900"}`}>
+						{isOwner ? "Super Admin" : "Company Admin"}
+					</span>
+				</div>
 				<p className="mt-2 text-sm text-neutral-500">
-					{t("admin.description")}
+					{isOwner
+						? "Platform-wide master oversight: client organizations, domains, mailboxes, and revenue."
+						: "Manage your company domain, employee email accounts, and billing subscription."}
 				</p>
 			</div>
-			<div className="grid lg:grid-cols-2 gap-4">
-				{sections.filter(canSee).map((section) => {
-					const Icon = section.icon;
 
-					return (
-						<Link key={section.href} href={section.href}>
-							<Card className="h-full rounded-3xl border-0 bg-white p-6 transition-colors hover:bg-blue-50/60">
-								<CardHeader className="flex-row items-center gap-4 space-y-0 py-0">
-									<div className="flex h-10 w-10 items-center justify-center rounded-full bg-blue-100 text-blue-700">
-										<Icon className="h-5 w-5" />
-									</div>
-									<h2 className="text-base font-semibold leading-none">{t(section.titleKey)}</h2>
-								</CardHeader>
-								<CardContent className="pt-4">
-									<p className="text-sm text-neutral-500">{t(section.descriptionKey)}</p>
-								</CardContent>
-							</Card>
-						</Link>
-					);
-				})}
-			</div>
+			{isOwner ? (
+				<div className="grid lg:grid-cols-2 gap-4">
+					{sections.filter(canSee).map((section) => {
+						const Icon = section.icon;
+						const title = section.href === "/licenses" ? "Client Subscriptions & Revenue" : t(section.titleKey);
+						const desc = section.href === "/licenses" ? "View client company plans, active subscriptions, and revenue metrics." : t(section.descriptionKey);
+
+						return (
+							<Link key={section.href} href={section.href}>
+								<Card className="h-full rounded-3xl border-0 bg-white p-6 transition-colors hover:bg-blue-50/60 shadow-xs">
+									<CardHeader className="flex-row items-center gap-4 space-y-0 py-0">
+										<div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-amber-100 text-amber-800">
+											<Icon className="h-5 w-5" />
+										</div>
+										<h2 className="text-base font-semibold leading-none">{title}</h2>
+									</CardHeader>
+									<CardContent className="pt-4">
+										<p className="text-sm text-neutral-500">{desc}</p>
+									</CardContent>
+								</Card>
+							</Link>
+						);
+					})}
+				</div>
+			) : (
+				<div className="grid lg:grid-cols-2 gap-4">
+					{companySections.map((section) => {
+						const Icon = section.icon;
+
+						return (
+							<Link key={section.href} href={section.href}>
+								<Card className="h-full rounded-3xl border-0 bg-white p-6 transition-colors hover:bg-blue-50/60 shadow-xs">
+									<CardHeader className="flex-row items-center gap-4 space-y-0 py-0">
+										<div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-blue-100 text-blue-700">
+											<Icon className="h-5 w-5" />
+										</div>
+										<h2 className="text-base font-semibold leading-none">{section.title}</h2>
+									</CardHeader>
+									<CardContent className="pt-4">
+										<p className="text-sm text-neutral-500">{section.description}</p>
+									</CardContent>
+								</Card>
+							</Link>
+						);
+					})}
+				</div>
+			)}
+
 			{user?.isPrimaryAdmin && (
 				<div className="mt-8">
 					<AdminUpdateCard />

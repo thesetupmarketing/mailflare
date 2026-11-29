@@ -72,7 +72,7 @@ const sections: { id?: string; labelKey?: TranslationKey; links: AdminNavLink[] 
     labelKey: "admin.nav.product",
     links: [
       { href: "/branding", labelKey: "admin.nav.branding", icon: Palette, permission: "primary" },
-      { href: "/licenses", labelKey: "admin.nav.licenses", icon: BadgeDollarSign, permission: "primary" },
+      { href: "/licenses", labelKey: "admin.nav.licenses", icon: BadgeDollarSign },
     ],
   },
 ];
@@ -110,10 +110,15 @@ export function AdminNav({ className }: { className?: string }) {
   }
 
   return (
-    <SidebarScaffold className={className} header={<SidebarHeader href="/inbox" label={t("account.admin")} />} footer={<SidebarFooter />}>
+    <SidebarScaffold className={className} header={<SidebarHeader href="/inbox" label={user?.isPrimaryAdmin ? "👑 Master Owner" : "🏢 Company Admin"} />} footer={<SidebarFooter />}>
       <div className={cn("space-y-4", minimal && "space-y-2 pl-1")}>
         {sections.map((section, sectionIndex) => {
-          const links = section.links.filter(canSee).map(({ labelKey, ...link }): NavLink => ({ ...link, label: t(labelKey) }));
+          const links = section.links.filter(canSee).map(({ labelKey, ...link }): NavLink => ({
+            ...link,
+            label: link.href === "/licenses"
+              ? (user?.isPrimaryAdmin ? "Client Subscriptions" : "Subscription & Billing")
+              : t(labelKey),
+          }));
           if (links.length === 0) return null;
 
           return (
