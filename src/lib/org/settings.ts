@@ -101,6 +101,6 @@ export function saveOrgBranding(env: CloudflareEnv, orgAdminId: string, branding
 
 export function getPlanSeatLimit(plan: OrgBillingConfig["plan"]): number | null {
 	if (plan === "team") return null;
-	if (plan === "pro") return 5;
-	return 2;
+	if (plan === "pro") return 25;
+	return 5;
 }

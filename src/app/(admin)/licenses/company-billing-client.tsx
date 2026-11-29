@@ -115,6 +115,24 @@ export function CompanyBillingClient({
 
 	const plans = [
 		{
+			id: "starter" as const,
+			name: "Free Starter",
+			icon: CreditCard,
+			description: "Get started with limited mailboxes and storage on your custom domain.",
+			price: 0,
+			originalPrice: null as number | null,
+			periodLabel: "/ forever",
+			subtext: "Free $0 tier • Limited capacity",
+			features: [
+				"1 Custom Domain (@" + domainName + ")",
+				"Up to 5 Employee User Mailboxes",
+				"1 GB Mail Storage per Mailbox",
+				"10 MB Attachment Limit",
+				"Standard Webmail & Basic Anti-Spam",
+			],
+			popular: false,
+		},
+		{
 			id: "pro" as const,
 			name: "Pro Business",
 			icon: Sparkles,
@@ -124,11 +142,11 @@ export function CompanyBillingClient({
 			periodLabel: cycle === "monthly" ? "/ month" : "/ year",
 			subtext: cycle === "yearly" ? "Billed annually ($15.80/mo) • Save 20%" : "Billed monthly",
 			features: [
-				"1 Custom Domain (@" + domainName + ")",
-				"Up to 5 Employee User Mailboxes",
-				"Full Calendar & Contacts Sync (CalDAV/CardDAV)",
+				"Up to 3 Custom Domains",
+				"Up to 25 Employee User Mailboxes",
+				"50 GB Mail & Drive Storage per User",
 				"25 MB File Attachments",
-				"Anti-Spam & DMARC Deliverability Protection",
+				"Full Calendar & Contacts Sync (CalDAV/CardDAV)",
 				"Outlook, Apple Mail & Mobile IMAP/SMTP Access",
 			],
 			popular: false,
@@ -137,7 +155,7 @@ export function CompanyBillingClient({
 			id: "team" as const,
 			name: "Team Enterprise",
 			icon: Building2,
-			description: "Full collaboration suite with unlimited domains, shared team inboxes, and priority SLA.",
+			description: "Full collaboration suite with unlimited domains, storage, shared inboxes, and priority SLA.",
 			price: cycle === "monthly" ? 49 : 490,
 			originalPrice: cycle === "monthly" ? 69 : 590,
 			periodLabel: cycle === "monthly" ? "/ month" : "/ year",
@@ -145,10 +163,10 @@ export function CompanyBillingClient({
 			features: [
 				"Unlimited Custom Domains",
 				"Unlimited Employee User Mailboxes",
+				"Unlimited Mail & Drive Storage",
 				"Shared Team Inboxes (sales@, support@)",
 				"2FA, FIDO2 Passkeys & Organization Security Hub",
-				"Centralized Employee Account Administration",
-				"Advanced Email Routing & Forwarding Rules",
+				"Advanced Email Routing & Archive Export",
 				"Priority Business SLA Support",
 			],
 			popular: true,
@@ -160,14 +178,14 @@ export function CompanyBillingClient({
 			? "Team Enterprise"
 			: currentPlan === "pro"
 				? "Pro Business"
-				: "Starter (No Paid Plan Selected)";
+				: "Free Starter ($0)";
 
 	const seatSummary =
 		currentPlan === "team"
-			? "Unlimited Seats"
+			? "Unlimited Seats & Storage"
 			: currentPlan === "pro"
-				? "Up to 5 Employee Seats"
-				: "1 Included Seat (Select a plan to expand)";
+				? "Up to 25 Seats • 50 GB/User"
+				: "Up to 5 Mailboxes • 1 GB/Mailbox";
 
 	return (
 		<div className="space-y-8">
@@ -343,7 +361,7 @@ export function CompanyBillingClient({
 				</div>
 
 				{/* Plan Cards */}
-				<div className="grid gap-6 md:grid-cols-2">
+				<div className="grid gap-6 lg:grid-cols-3">
 					{plans.map((plan) => {
 						const Icon = plan.icon;
 						const isSelected = currentPlan === plan.id;
@@ -407,8 +425,14 @@ export function CompanyBillingClient({
 									<Button
 										type="button"
 										size="lg"
-										disabled={isSelected}
-										onClick={() => setCheckoutPlan(plan.id)}
+										disabled={isSelected || saving}
+										onClick={() => {
+											if (plan.id === "starter") {
+												void persistBilling({ plan: "starter", cycle });
+											} else {
+												setCheckoutPlan(plan.id);
+											}
+										}}
 										className={`w-full rounded-2xl font-semibold ${
 											isSelected
 												? "bg-emerald-600 text-white opacity-90"
