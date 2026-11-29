@@ -28,7 +28,7 @@ export default function GroupsAndAliasesPage() {
 	useEffect(() => {
 		async function load() {
 			try {
-				const res = await authFetch("/api/mailboxes");
+				const res = await authFetch("/api/mailboxes?scope=admin");
 				const data = (await res.json()) as { mailboxes?: MailboxItem[] };
 				setMailboxes(Array.isArray(data.mailboxes) ? data.mailboxes : []);
 			} catch {

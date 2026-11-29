@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { isReportAddressReserved } from "@/lib/deliverability/report-address";
-import { and, eq } from "drizzle-orm";
+import { and, eq, inArray, or } from "drizzle-orm";
 import { getEnv } from "@/lib/cloudflare";
 import { getDb } from "@/db";
 import { domains, mailboxAliases, mailboxes, users } from "@/db/schema";
@@ -17,7 +17,47 @@ export async function GET(request: Request) {
 	const env = getEnv();
 	const user = await requireUser(env, request);
 	const db = getDb(env);
-	const rows = await ensurePersonalMailbox(env, db, user);
+	const scope = new URL(request.url).searchParams.get("scope");
+	let rows = await ensurePersonalMailbox(env, db, user);
+	if (scope === "admin" && user.role === "admin") {
+		const orgUserIds = user.isPrimaryAdmin
+			? null
+			: [
+					user.id,
+					...(await db.select({ id: users.id }).from(users).where(eq(users.createdByUserId, user.id))).map((u) => u.id),
+				];
+		const adminRows = await db
+			.select({
+				id: mailboxes.id,
+				userId: mailboxes.userId,
+				domainId: mailboxes.domainId,
+				localPart: mailboxes.localPart,
+				displayName: mailboxes.displayName,
+				signature: mailboxes.signature,
+				autoReplyEnabled: mailboxes.autoReplyEnabled,
+				autoReplySubject: mailboxes.autoReplySubject,
+				autoReplyBody: mailboxes.autoReplyBody,
+				useAllDomains: mailboxes.useAllDomains,
+				avatarKey: mailboxes.avatarKey,
+				type: mailboxes.type,
+				disabled: mailboxes.disabled,
+				createdAt: mailboxes.createdAt,
+				hostname: domains.hostname,
+				ownerLastSignInAt: users.lastSignInAt,
+			})
+			.from(mailboxes)
+			.innerJoin(domains, eq(mailboxes.domainId, domains.id))
+			.leftJoin(users, eq(mailboxes.userId, users.id))
+			.where(orgUserIds ? inArray(mailboxes.userId, orgUserIds) : undefined);
+		rows = adminRows.map((row) => ({
+			...row,
+			hasAvatar: !!row.avatarKey,
+			status: row.disabled ? ("disabled" as const) : ("active" as const),
+			lastSignInAt: row.type === "shared" ? null : row.ownerLastSignInAt ?? null,
+			permission: "full_access" as const,
+			isPrimary: `${row.localPart}@${row.hostname}` === user.email,
+		}));
+	}
 	const entitlements = await getLicenseEntitlements(env);
 	return NextResponse.json({
 		mailboxes: await Promise.all(rows.map(async (mailbox) => ({

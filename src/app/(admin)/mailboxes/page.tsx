@@ -98,7 +98,7 @@ export default function MailboxesPage() {
 	const mailboxes = useQuery({
 		queryKey: ["mailboxes"],
 		queryFn: async () => {
-			const res = await authFetch("/api/mailboxes");
+			const res = await authFetch("/api/mailboxes?scope=admin");
 			if (!res.ok) return { mailboxes: [], canCreateShared: false } as MailboxesResponse;
 			return (await res.json().catch(() => ({ mailboxes: [] }))) as MailboxesResponse;
 		},

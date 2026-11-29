@@ -63,7 +63,7 @@ export default function AdminSettingsPage() {
 				const [accountsRes, domainsRes, mailboxesRes] = await Promise.allSettled([
 					authFetch("/api/accounts").then((r) => r.json()),
 					authFetch("/api/domains").then((r) => r.json()),
-					authFetch("/api/mailboxes").then((r) => r.json()),
+					authFetch("/api/mailboxes?scope=admin").then((r) => r.json()),
 				]);
 
 				const accountsData = accountsRes.status === "fulfilled" ? accountsRes.value : {};

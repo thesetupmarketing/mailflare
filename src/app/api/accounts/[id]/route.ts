@@ -25,6 +25,9 @@ export async function GET(request: Request, { params }: AccountRouteParams) {
 		return NextResponse.json({ error: "Account not found" }, { status: 404 });
 	}
 	const actor = access.user!;
+	if (!isPrimaryAdmin(actor) && account.id !== actor.id && account.createdByUserId !== actor.id) {
+		return NextResponse.json({ error: "Account not found" }, { status: 404 });
+	}
 	return NextResponse.json({
 		account: {
 			id: account.id,
@@ -64,6 +67,9 @@ export async function PATCH(request: Request, { params }: AccountRouteParams) {
 	}
 	const actor = access.user!;
 	const actorIsPrimary = isPrimaryAdmin(actor);
+	if (!actorIsPrimary && account.id !== actor.id && account.createdByUserId !== actor.id) {
+		return NextResponse.json({ error: "Account not found" }, { status: 404 });
+	}
 	if (!actorIsPrimary && !canManageUsers(actor)) {
 		return NextResponse.json({ error: "You do not have permission to manage users" }, { status: 403 });
 	}
