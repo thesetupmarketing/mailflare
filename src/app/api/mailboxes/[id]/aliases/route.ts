@@ -49,7 +49,7 @@ function generateMaskedLocalPart(): string {
 
 /** An alias is a new address, so it follows the same rule as creating a mailbox on the domain. */
 function canCreateAddressesOn(user: Awaited<ReturnType<typeof requireUser>>, domainOwnerId: string) {
-	return domainOwnerId === user.id || (user.canManageMailboxes && !!user.createdByUserId && domainOwnerId === user.createdByUserId);
+	return user.isPrimaryAdmin || domainOwnerId === user.id || (user.role === "admin" && !!user.createdByUserId && domainOwnerId === user.createdByUserId);
 }
 
 /** Another mailbox that receives this address through "Use all domains", which an alias would silently take over. */

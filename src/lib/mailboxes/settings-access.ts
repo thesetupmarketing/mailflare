@@ -17,12 +17,16 @@ export async function getMailboxSettingsAccess(
 	if (access?.canManage || !canManageUsers(user)) return access;
 
 	const [owner] = await db
-		.select({ role: users.role, isPrimaryAdmin: users.isPrimaryAdmin })
+		.select({ id: users.id, role: users.role, isPrimaryAdmin: users.isPrimaryAdmin, createdByUserId: users.createdByUserId })
 		.from(mailboxes)
 		.innerJoin(users, eq(mailboxes.userId, users.id))
 		.where(and(eq(mailboxes.id, mailboxId), eq(mailboxes.disabled, false), isNull(users.deletedAt)))
 		.limit(1);
-	if (!owner || !canManageUserAccount(user, owner) || !(await getLicenseEntitlements(env)).canManageAccounts) {
+	if (!owner) return access;
+	if (!user.isPrimaryAdmin && owner.id !== user.id && owner.createdByUserId !== user.id) {
+		return access;
+	}
+	if (!canManageUserAccount(user, owner) || !(await getLicenseEntitlements(env)).canManageAccounts) {
 		return access;
 	}
 
