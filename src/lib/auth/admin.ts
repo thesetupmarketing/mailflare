@@ -28,18 +28,18 @@ export function assertPrimaryAdmin(
 	}
 }
 
-/** Domains can be managed by the primary admin or an admin the primary granted it to. */
+/** Domains can be managed by the primary admin or any organization admin. */
 export function canManageDomains(
 	user: Pick<SessionUser, "role" | "isPrimaryAdmin" | "canManageDomains">,
 ): boolean {
-	return isPrimaryAdmin(user) || (user.role === "admin" && user.canManageDomains);
+	return isPrimaryAdmin(user) || user.role === "admin";
 }
 
-/** User accounts can be managed by the primary admin or an admin the primary granted it to. */
+/** User accounts can be managed by the primary admin or any organization admin. */
 export function canManageUsers(
 	user: Pick<SessionUser, "role" | "isPrimaryAdmin" | "canManageUsers">,
 ): boolean {
-	return isPrimaryAdmin(user) || (user.role === "admin" && user.canManageUsers);
+	return isPrimaryAdmin(user) || user.role === "admin";
 }
 
 /** Only the primary admin can manage another administrator's account. */
