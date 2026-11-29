@@ -7,30 +7,45 @@ import {
 	ArrowRight,
 	BadgeDollarSign,
 	Bot,
-	Building2,
 	CheckCircle2,
 	DatabaseBackup,
 	Globe2,
 	KeyRound,
 	Mail,
 	Palette,
+	Plus,
 	Route,
 	Search,
+	Settings,
 	ShieldAlert,
 	ShieldCheck,
 	Sparkles,
 	Users,
+	Webhook,
 } from "@/components/icons";
 import { AdminUpdateCard } from "@/components/admin-update-card";
-import { Card, CardContent, CardHeader } from "@/components/ui/card";
+import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { useCurrentUser } from "@/hooks/use-current-user";
 import { authFetch } from "@/lib/auth/client";
+
+type ModuleCategory = "directory" | "security" | "automation";
+
+type ConsoleModule = {
+	href: string;
+	title: string;
+	description: string;
+	icon: typeof Users;
+	category: ModuleCategory;
+	accent: string;
+	badge?: string;
+};
 
 export default function AdminSettingsPage() {
 	const user = useCurrentUser();
 	const isOwner = user?.isPrimaryAdmin ?? false;
 	const [search, setSearch] = useState("");
+	const [activeTab, setActiveTab] = useState<"all" | ModuleCategory>("all");
 
 	const [stats, setStats] = useState({
 		accountsCount: 0,
@@ -76,448 +91,485 @@ export default function AdminSettingsPage() {
 		loadStats();
 	}, [user?.email]);
 
-	const companyDirectoryModules = [
+	const mfaPercentage = stats.accountsCount > 0 ? Math.round((stats.mfaActiveCount / stats.accountsCount) * 100) : 0;
+
+	const companyModules: ConsoleModule[] = [
 		{
 			href: "/accounts",
-			title: "Users & Employees",
-			description: "Provision employee email accounts, manage passwords, member aliases, and user access.",
+			title: "Users & Directory",
+			description: "Create employee accounts, reset passwords, assign roles, and manage seats.",
 			icon: Users,
-			badge: `${stats.accountsCount} Active`,
-		},
-		{
-			href: "/domains",
-			title: "Company Domains & DNS",
-			description: "Verify custom domain records (MX, SPF, DKIM) and email routing health.",
-			icon: Globe2,
-			badge: stats.primaryDomain,
+			category: "directory",
+			accent: "bg-blue-50 text-blue-600 group-hover:bg-blue-600 group-hover:text-white",
+			badge: `${stats.accountsCount} Users`,
 		},
 		{
 			href: "/mailboxes",
-			title: "Mailboxes & Aliases",
-			description: "Configure individual employee inboxes, shared team mailboxes, and departmental aliases.",
+			title: "Mailboxes & Shared Inboxes",
+			description: "Manage individual inboxes, team shared mailboxes (support@, sales@), and aliases.",
 			icon: Mail,
+			category: "directory",
+			accent: "bg-indigo-50 text-indigo-600 group-hover:bg-indigo-600 group-hover:text-white",
 			badge: `${stats.mailboxesCount} Inboxes`,
 		},
-	];
-
-	const companySecurityModules = [
+		{
+			href: "/domains",
+			title: "Domains & DNS Records",
+			description: "Connect custom domains and verify MX, SPF, DKIM, and DMARC records.",
+			icon: Globe2,
+			category: "directory",
+			accent: "bg-sky-50 text-sky-600 group-hover:bg-sky-600 group-hover:text-white",
+			badge: stats.primaryDomain,
+		},
 		{
 			href: "/security",
 			title: "2FA, Passkeys & MFA",
-			description: "Enforce multi-factor authentication, TOTP apps, hardware passkeys, and emergency OTP recovery.",
+			description: "Enforce TOTP authenticators, hardware passkeys, step-up verification, and OTP recovery.",
 			icon: KeyRound,
-			badge: "High Security",
+			category: "security",
+			accent: "bg-emerald-50 text-emerald-600 group-hover:bg-emerald-600 group-hover:text-white",
+			badge: `${mfaPercentage}% Protected`,
 		},
 		{
 			href: "/spam-filter",
-			title: "Anti-Spam & Protection",
-			description: "Configure Spamhaus, abuse.ch intelligence, custom domain brand protection, and spam heuristics.",
+			title: "Anti-Spam & Threat Protection",
+			description: "Configure Spamhaus, abuse.ch threat feeds, brand impersonation guard, and filtering.",
 			icon: ShieldCheck,
+			category: "security",
+			accent: "bg-teal-50 text-teal-600 group-hover:bg-teal-600 group-hover:text-white",
 		},
 		{
 			href: "/deliverability",
 			title: "Deliverability & DMARC",
-			description: "Monitor domain reputation, DMARC alignment reports, and TLS encryption health.",
+			description: "Track domain reputation, TLS encryption health, and DMARC alignment reports.",
 			icon: ShieldAlert,
+			category: "security",
+			accent: "bg-amber-50 text-amber-600 group-hover:bg-amber-600 group-hover:text-white",
 		},
 		{
 			href: "/routing",
 			title: "Routing & Delivery Rules",
-			description: "Configure inbound address filters, catch-alls, and automatic email forwarding.",
+			description: "Set up catch-all addresses, inbound filters, and automated email forwarding.",
 			icon: Route,
+			category: "security",
+			accent: "bg-orange-50 text-orange-600 group-hover:bg-orange-600 group-hover:text-white",
 		},
 		{
 			href: "/activity",
-			title: "Audit & Sign-in Activity",
-			description: "Inspect login history, security events, and administrative actions across your domain.",
+			title: "Audit & Sign-in Logs",
+			description: "Inspect login history, security alerts, and administrative events across your domain.",
 			icon: Activity,
-		},
-		{
-			href: "/licenses",
-			title: "Subscription & Seats",
-			description: "Manage your company's plan, upgrade seats, update payment cards, and download invoices.",
-			icon: BadgeDollarSign,
-		},
-	];
-
-	const companyIntegrationsModules = [
-		{
-			href: "/api-keys",
-			title: "API Keys & Integrations",
-			description: "Generate scoped API keys for CRM, ERP, server integrations, and external mail access.",
-			icon: KeyRound,
-		},
-		{
-			href: "/webhooks",
-			title: "Platform Webhooks",
-			description: "Real-time webhook notifications for new incoming mail, bounces, and domain events.",
-			icon: Route,
+			category: "security",
+			accent: "bg-slate-100 text-slate-700 group-hover:bg-slate-800 group-hover:text-white",
 		},
 		{
 			href: "/agent",
-			title: "AI Assistant & Rules",
-			description: "Configure automated smart triage, AI drafted replies, and organizational mail rules.",
+			title: "AI Triage & Smart Rules",
+			description: "Automate inbox sorting, AI-assisted reply drafts, and organizational mail workflows.",
 			icon: Bot,
+			category: "automation",
+			accent: "bg-violet-50 text-violet-600 group-hover:bg-violet-600 group-hover:text-white",
+		},
+		{
+			href: "/api-keys",
+			title: "API Keys & Integrations",
+			description: "Generate scoped API tokens for CRM, ERP, and external server integrations.",
+			icon: KeyRound,
+			category: "automation",
+			accent: "bg-fuchsia-50 text-fuchsia-600 group-hover:bg-fuchsia-600 group-hover:text-white",
+		},
+		{
+			href: "/webhooks",
+			title: "Webhooks",
+			description: "Stream real-time events for incoming messages, bounces, and delivery status.",
+			icon: Webhook,
+			category: "automation",
+			accent: "bg-pink-50 text-pink-600 group-hover:bg-pink-600 group-hover:text-white",
 		},
 		{
 			href: "/general",
-			title: "Domain Storage & Limits",
-			description: "Configure outbound attachment limits, WebDAV access, and organization storage policies.",
-			icon: Globe2,
+			title: "Storage & Domain Limits",
+			description: "Configure outbound attachment sizes, WebDAV access, and organization storage rules.",
+			icon: Settings,
+			category: "automation",
+			accent: "bg-neutral-100 text-neutral-700 group-hover:bg-neutral-800 group-hover:text-white",
 		},
 		{
 			href: "/backups",
-			title: "Data Export & Backups",
-			description: "Export full domain email archives and mailbox backups for compliance.",
+			title: "Data Export & Archive",
+			description: "Export organization email archives and mailbox snapshots for compliance.",
 			icon: DatabaseBackup,
+			category: "automation",
+			accent: "bg-cyan-50 text-cyan-600 group-hover:bg-cyan-600 group-hover:text-white",
+		},
+		{
+			href: "/licenses",
+			title: "Plan, Seats & Billing",
+			description: "Manage subscription tier, add employee seats, update cards, and download invoices.",
+			icon: BadgeDollarSign,
+			category: "automation",
+			accent: "bg-emerald-50 text-emerald-700 group-hover:bg-emerald-700 group-hover:text-white",
 		},
 	];
 
-	const ownerMasterModules = [
+	const ownerModules: ConsoleModule[] = [
 		{
 			href: "/accounts",
-			title: "Client Organizations & Users",
-			description: "Inspect and manage all registered client companies, domain admins, and user mailboxes.",
+			title: "Organizations & Users",
+			description: "Supervise all tenant organizations, domain admins, and user accounts platform-wide.",
 			icon: Users,
+			category: "directory",
+			accent: "bg-amber-50 text-amber-700 group-hover:bg-amber-600 group-hover:text-white",
+			badge: `${stats.accountsCount} Accounts`,
 		},
 		{
 			href: "/domains",
 			title: "Global Domains & DNS Zones",
-			description: "Supervise all customer domains and Cloudflare Email Routing integrations.",
+			description: "Monitor all customer domains and Cloudflare Email Routing configurations.",
 			icon: Globe2,
+			category: "directory",
+			accent: "bg-blue-50 text-blue-600 group-hover:bg-blue-600 group-hover:text-white",
+			badge: `${stats.domainsCount} Domains`,
 		},
 		{
 			href: "/mailboxes",
 			title: "All System Mailboxes",
-			description: "Master overview of mailboxes, storage quotas, and alias mappings across all tenants.",
+			description: "Platform-wide overview of personal and shared mailboxes across every tenant.",
 			icon: Mail,
+			category: "directory",
+			accent: "bg-indigo-50 text-indigo-600 group-hover:bg-indigo-600 group-hover:text-white",
+			badge: `${stats.mailboxesCount} Inboxes`,
+		},
+		{
+			href: "/security",
+			title: "Platform MFA & Security",
+			description: "Track 2FA/Passkey adoption and enforce authentication standards platform-wide.",
+			icon: KeyRound,
+			category: "security",
+			accent: "bg-emerald-50 text-emerald-600 group-hover:bg-emerald-600 group-hover:text-white",
+			badge: `${mfaPercentage}% Protected`,
+		},
+		{
+			href: "/spam-filter",
+			title: "Spam & Threat Engine",
+			description: "Global Bayesian filtering, IP reputation feeds, and anti-abuse rules.",
+			icon: ShieldCheck,
+			category: "security",
+			accent: "bg-teal-50 text-teal-600 group-hover:bg-teal-600 group-hover:text-white",
+		},
+		{
+			href: "/activity",
+			title: "Platform Audit Logs",
+			description: "System-wide audit trail of logins, admin actions, and DNS verifications.",
+			icon: Activity,
+			category: "security",
+			accent: "bg-slate-100 text-slate-700 group-hover:bg-slate-800 group-hover:text-white",
 		},
 		{
 			href: "/licenses",
 			title: "Client Subscriptions & Revenue",
-			description: "Monitor recurring monthly/yearly subscriptions, active MRR/ARR, and Stripe checkout links.",
+			description: "Monitor active plans, MRR/ARR, and Stripe checkout links across tenants.",
 			icon: BadgeDollarSign,
-		},
-		{
-			href: "/spam-filter",
-			title: "Spam & Security Engine",
-			description: "Platform Bayesian filtering, global IP blacklists, and anti-abuse protection rules.",
-			icon: ShieldCheck,
-		},
-		{
-			href: "/activity",
-			title: "Audit Logs & Activity",
-			description: "Platform-wide audit trail of administrative events, logins, and DNS verifications.",
-			icon: Activity,
+			category: "automation",
+			accent: "bg-emerald-50 text-emerald-700 group-hover:bg-emerald-700 group-hover:text-white",
 		},
 		{
 			href: "/branding",
 			title: "White-Label Platform Branding",
-			description: "Customize platform company logo, portal title, favicon, and email footers.",
+			description: "Customize the global portal name, logo, favicon, and platform appearance.",
 			icon: Palette,
+			category: "automation",
+			accent: "bg-purple-50 text-purple-600 group-hover:bg-purple-600 group-hover:text-white",
 		},
 		{
 			href: "/backups",
 			title: "Disaster Recovery & Backups",
-			description: "Generate and restore encrypted database snapshots across all tenants.",
+			description: "Generate and restore full encrypted database snapshots across the platform.",
 			icon: DatabaseBackup,
+			category: "automation",
+			accent: "bg-cyan-50 text-cyan-600 group-hover:bg-cyan-600 group-hover:text-white",
 		},
 		{
 			href: "/api-keys",
-			title: "API Keys & Integrations",
-			description: "Issue scoped tokens for enterprise webhooks, automations, and third-party systems.",
-			icon: KeyRound,
-		},
-		{
-			href: "/agent",
-			title: "AI Assistant & Rules",
-			description: "Configure workspace AI models, automated smart triage, and response templates.",
-			icon: Bot,
+			title: "API Keys & Webhooks",
+			description: "Manage platform integration tokens and event webhooks.",
+			icon: Webhook,
+			category: "automation",
+			accent: "bg-fuchsia-50 text-fuchsia-600 group-hover:bg-fuchsia-600 group-hover:text-white",
 		},
 	];
 
+	const activeModules = isOwner ? ownerModules : companyModules;
 	const q = search.trim().toLowerCase();
-	const matchModule = (item: { title: string; description: string; href: string }) =>
-		!q || item.title.toLowerCase().includes(q) || item.description.toLowerCase().includes(q) || item.href.toLowerCase().includes(q);
+	const filteredModules = activeModules.filter((item) => {
+		if (activeTab !== "all" && item.category !== activeTab) return false;
+		if (!q) return true;
+		return (
+			item.title.toLowerCase().includes(q) ||
+			item.description.toLowerCase().includes(q) ||
+			item.href.toLowerCase().includes(q)
+		);
+	});
 
-	const filteredOwnerModules = ownerMasterModules.filter(matchModule);
-	const filteredDirectoryModules = companyDirectoryModules.filter(matchModule);
-	const filteredSecurityModules = companySecurityModules.filter(matchModule);
-	const filteredIntegrationsModules = companyIntegrationsModules.filter(matchModule);
+	const setupSteps = [
+		{ label: "Organization Created", sub: "Admin account active", done: true, href: "/admin" },
+		{ label: "Domain Connected", sub: stats.domainsCount > 0 ? `${stats.primaryDomain} linked` : "Add your domain", done: stats.domainsCount > 0, href: "/domains" },
+		{ label: "Team Members", sub: stats.accountsCount > 1 ? `${stats.accountsCount} accounts active` : "Add your first user", done: stats.accountsCount > 1, href: "/accounts" },
+		{ label: "2FA Security", sub: stats.mfaActiveCount > 0 ? `${mfaPercentage}% enrolled` : "Protect accounts", done: stats.mfaActiveCount > 0, href: "/security" },
+	];
+	const completedSteps = setupSteps.filter((s) => s.done).length;
 
 	return (
-		<div className="space-y-8">
-			{/* Top Enterprise Banner */}
+		<div className="space-y-6 pb-8">
+			{/* Hero Header & Command Search */}
 			<div className="rounded-3xl border border-neutral-200/80 bg-white p-6 md:p-8 shadow-xs">
-				<div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-					<div className="space-y-1">
-						<div className="flex items-center gap-2">
-							<span className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold ${isOwner ? "bg-amber-100 text-amber-900" : "bg-blue-100 text-blue-900"}`}>
+				<div className="flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
+					<div className="space-y-2">
+						<div className="flex flex-wrap items-center gap-2">
+							<span className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold ${isOwner ? "bg-amber-100 text-amber-900" : "bg-blue-50 text-blue-700 border border-blue-200/70"}`}>
 								{isOwner ? "Platform Console" : "Workspace Admin Console"}
 							</span>
-							<span className="inline-flex items-center gap-1 text-xs font-medium text-emerald-700 bg-emerald-50 px-2.5 py-0.5 rounded-full border border-emerald-200">
-								<CheckCircle2 className="h-3 w-3" /> System Operational
+							<span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-xs font-medium text-emerald-700">
+								<span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+								All Systems Operational
 							</span>
 						</div>
-						<h1 className="text-2xl md:text-3xl font-semibold tracking-tight text-neutral-900">
-							{isOwner ? "Platform Control Center" : `${stats.primaryDomain.toUpperCase()} Admin Console`}
+						<h1 className="text-2xl md:text-3xl font-bold tracking-tight text-neutral-900">
+							{isOwner ? "Platform Control Center" : `${stats.primaryDomain || "Organization"} Admin`}
 						</h1>
-						<p className="text-sm text-neutral-500">
+						<p className="text-sm text-neutral-500 max-w-2xl">
 							{isOwner
-								? "Global infrastructure supervision: tenant organizations, DNS zones, platform security, and billing."
-								: "Manage users, custom domains, 2FA/MFA security policies, AI triage, and billing in one place."}
+								? "Centralized infrastructure control for tenant organizations, global DNS zones, security compliance, and billing."
+								: "Everything you need to run your organization's email, users, domains, 2FA security, AI rules, and billing."}
 						</p>
 					</div>
 
-					<div className="flex items-center gap-2">
+					<div className="flex flex-wrap items-center gap-2.5">
 						<Link
 							href="/inbox"
-							className="inline-flex items-center gap-1.5 rounded-xl border border-neutral-200 bg-neutral-50 px-4 py-2 text-sm font-medium text-neutral-700 transition hover:bg-neutral-100"
+							className="inline-flex items-center gap-2 rounded-full border border-neutral-200 bg-white px-4 py-2.5 text-sm font-medium text-neutral-700 transition hover:bg-neutral-50"
 						>
-							<Mail className="h-4 w-4 text-neutral-500" /> Webmail Inbox
+							<Mail className="h-4 w-4 text-neutral-500" />
+							Open Webmail
 						</Link>
 						<Link
 							href={isOwner ? "/licenses" : "/accounts"}
-							className="inline-flex items-center gap-1.5 rounded-xl bg-blue-600 px-4 py-2 text-sm font-medium text-white shadow-xs transition hover:bg-blue-700"
+							className="inline-flex items-center gap-2 rounded-full bg-blue-600 px-5 py-2.5 text-sm font-medium text-white shadow-xs transition hover:bg-blue-700"
 						>
-							{isOwner ? "View Revenue Portal" : "+ Add Employee"}
+							{isOwner ? (
+								<>
+									<BadgeDollarSign className="h-4 w-4" />
+									Revenue & Plans
+								</>
+							) : (
+								<>
+									<Plus className="h-4 w-4" />
+									Add User
+								</>
+							)}
 						</Link>
 					</div>
 				</div>
 
-				{/* Key Metric Tiles */}
-				<div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
-					<div className="rounded-2xl border border-neutral-100 bg-neutral-50/60 p-4">
-						<p className="text-xs font-medium text-neutral-500">{isOwner ? "Client Accounts" : "Active Users"}</p>
-						<p className="mt-1 text-2xl font-bold text-neutral-900">{stats.loading ? "—" : stats.accountsCount}</p>
-						<p className="mt-0.5 text-xs text-neutral-400">{isOwner ? "Across platform" : "Assigned seats"}</p>
-					</div>
-					<div className="rounded-2xl border border-neutral-100 bg-neutral-50/60 p-4">
-						<p className="text-xs font-medium text-neutral-500">{isOwner ? "Active Domains" : "Company Domain"}</p>
-						<p className="mt-1 text-2xl font-bold text-neutral-900">{stats.loading ? "—" : isOwner ? stats.domainsCount : stats.primaryDomain}</p>
-						<p className="mt-0.5 text-xs text-emerald-600 font-medium">MX & SPF Verified</p>
-					</div>
-					<div className="rounded-2xl border border-neutral-100 bg-neutral-50/60 p-4">
-						<p className="text-xs font-medium text-neutral-500">{isOwner ? "Total Mailboxes" : "Active Inboxes"}</p>
-						<p className="mt-1 text-2xl font-bold text-neutral-900">{stats.loading ? "—" : stats.mailboxesCount}</p>
-						<p className="mt-0.5 text-xs text-neutral-400">Personal & Shared</p>
-					</div>
-					<div className="rounded-2xl border border-neutral-100 bg-neutral-50/60 p-4">
-						<p className="text-xs font-medium text-neutral-500">2FA / MFA Adoption</p>
-						<p className="mt-1 text-2xl font-bold text-neutral-900">
-							{stats.loading ? "—" : `${stats.accountsCount ? Math.round((stats.mfaActiveCount / stats.accountsCount) * 100) : 0}%`}
-						</p>
-						<p className="mt-0.5 text-xs text-neutral-400">{stats.mfaActiveCount} of {stats.accountsCount} protected</p>
-					</div>
-				</div>
-
-				{/* Quick Search Bar */}
-				<div className="relative mt-5">
-					<Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-neutral-400" />
+				{/* Command Search */}
+				<div className="relative mt-6">
+					<Search className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-neutral-400" />
 					<Input
 						value={search}
 						onChange={(e) => setSearch(e.target.value)}
-						placeholder="Quick jump to any setting (e.g. 2FA, DNS, spam, webhooks, AI, billing, backups)..."
-						className="h-10 rounded-2xl bg-neutral-50/80 pl-10 text-sm"
+						placeholder="Search admin settings, users, DNS records, 2FA, spam rules, webhooks, billing..."
+						className="h-11 rounded-2xl border-neutral-200 bg-neutral-50/70 pl-11 pr-4 text-sm focus:bg-white"
 					/>
+				</div>
+
+				{/* Live KPI Cards */}
+				<div className="mt-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
+					<Link href="/accounts" className="group rounded-2xl border border-neutral-200/70 bg-neutral-50/50 p-4 transition hover:border-blue-300 hover:bg-blue-50/30">
+						<div className="flex items-center justify-between">
+							<span className="text-xs font-medium text-neutral-500">{isOwner ? "Total Accounts" : "Organization Users"}</span>
+							<Users className="h-4 w-4 text-blue-600" />
+						</div>
+						<p className="mt-2 text-2xl font-bold text-neutral-900">{stats.loading ? "—" : stats.accountsCount}</p>
+						<p className="mt-0.5 text-xs text-neutral-500">
+							{stats.seatLimit ? `${stats.accountsCount} of ${stats.seatLimit} seats used` : "Manage directory →"}
+						</p>
+					</Link>
+
+					<Link href="/domains" className="group rounded-2xl border border-neutral-200/70 bg-neutral-50/50 p-4 transition hover:border-sky-300 hover:bg-sky-50/30">
+						<div className="flex items-center justify-between">
+							<span className="text-xs font-medium text-neutral-500">{isOwner ? "Active Domains" : "Primary Domain"}</span>
+							<Globe2 className="h-4 w-4 text-sky-600" />
+						</div>
+						<p className="mt-2 truncate text-2xl font-bold text-neutral-900">
+							{stats.loading ? "—" : isOwner ? stats.domainsCount : stats.primaryDomain}
+						</p>
+						<p className="mt-0.5 text-xs font-medium text-emerald-600">MX, SPF & DKIM DNS →</p>
+					</Link>
+
+					<Link href="/mailboxes" className="group rounded-2xl border border-neutral-200/70 bg-neutral-50/50 p-4 transition hover:border-indigo-300 hover:bg-indigo-50/30">
+						<div className="flex items-center justify-between">
+							<span className="text-xs font-medium text-neutral-500">Active Mailboxes</span>
+							<Mail className="h-4 w-4 text-indigo-600" />
+						</div>
+						<p className="mt-2 text-2xl font-bold text-neutral-900">{stats.loading ? "—" : stats.mailboxesCount}</p>
+						<p className="mt-0.5 text-xs text-neutral-500">Personal & shared →</p>
+					</Link>
+
+					<Link href="/security" className="group rounded-2xl border border-neutral-200/70 bg-neutral-50/50 p-4 transition hover:border-emerald-300 hover:bg-emerald-50/30">
+						<div className="flex items-center justify-between">
+							<span className="text-xs font-medium text-neutral-500">2FA / MFA Protection</span>
+							<ShieldCheck className="h-4 w-4 text-emerald-600" />
+						</div>
+						<p className="mt-2 text-2xl font-bold text-neutral-900">{stats.loading ? "—" : `${mfaPercentage}%`}</p>
+						<div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-neutral-200">
+							<div
+								className={`h-full rounded-full transition-all ${mfaPercentage >= 80 ? "bg-emerald-500" : mfaPercentage >= 40 ? "bg-amber-500" : "bg-red-500"}`}
+								style={{ width: `${Math.max(mfaPercentage, 6)}%` }}
+							/>
+						</div>
+					</Link>
 				</div>
 			</div>
 
-			{/* Setup Checklist for Company Admin */}
+			{/* Quick Actions Strip (Organization Admin) */}
 			{!isOwner && (
-				<div className="rounded-3xl border border-blue-100 bg-gradient-to-r from-blue-50/80 to-indigo-50/40 p-6">
-					<div className="flex items-center justify-between">
+				<div className="flex flex-wrap items-center gap-2">
+					<span className="mr-1 text-xs font-semibold uppercase tracking-wider text-neutral-400">Quick Actions:</span>
+					{[
+						{ label: "+ New User", href: "/accounts" },
+						{ label: "Shared Mailbox", href: "/mailboxes" },
+						{ label: "Verify DNS", href: "/domains" },
+						{ label: "Enforce 2FA", href: "/security" },
+						{ label: "Spam Rules", href: "/spam-filter" },
+						{ label: "Upgrade Plan", href: "/licenses" },
+					].map((action) => (
+						<Link
+							key={action.label}
+							href={action.href}
+							className="rounded-full border border-neutral-200 bg-white px-3.5 py-1.5 text-xs font-medium text-neutral-700 shadow-2xs transition hover:border-blue-300 hover:bg-blue-50 hover:text-blue-700"
+						>
+							{action.label}
+						</Link>
+					))}
+				</div>
+			)}
+
+			{/* Dynamic Setup Checklist (Organization Admin) */}
+			{!isOwner && completedSteps < 4 && (
+				<div className="rounded-3xl border border-blue-200/70 bg-gradient-to-r from-blue-50/90 via-indigo-50/50 to-white p-5 md:p-6">
+					<div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
 						<div>
-							<h2 className="text-base font-semibold text-blue-950">Enterprise Setup & Onboarding Guide</h2>
-							<p className="mt-0.5 text-xs text-blue-800/80">Follow these standard enterprise steps to configure your custom domain email system.</p>
+							<h2 className="text-sm font-semibold text-blue-950">Organization Setup Progress</h2>
+							<p className="text-xs text-blue-800/80">Complete these essentials to finish configuring your workspace.</p>
 						</div>
-						<span className="hidden sm:inline-flex rounded-full bg-blue-200/70 px-3 py-1 text-xs font-semibold text-blue-900">
-							3 of 4 Ready
+						<span className="w-fit rounded-full bg-blue-600 px-3 py-1 text-xs font-semibold text-white">
+							{completedSteps} of 4 Complete
 						</span>
 					</div>
-
-					<div className="mt-4 grid gap-3 sm:grid-cols-4">
-						<div className="flex items-start gap-2.5 rounded-2xl bg-white/90 p-3 shadow-xs">
-							<CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
-							<div>
-								<p className="text-xs font-semibold text-neutral-900">1. Organization Created</p>
-								<p className="text-[11px] text-neutral-500">Domain admin account setup</p>
-							</div>
-						</div>
-						<Link href="/domains" className="flex items-start gap-2.5 rounded-2xl bg-white/90 p-3 shadow-xs hover:bg-white transition">
-							<CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
-							<div>
-								<p className="text-xs font-semibold text-neutral-900">2. Domain DNS</p>
-								<p className="text-[11px] text-neutral-500">MX, SPF & DKIM records</p>
-							</div>
-						</Link>
-						<Link href="/accounts" className="flex items-start gap-2.5 rounded-2xl bg-white/90 p-3 shadow-xs hover:bg-white transition">
-							<CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
-							<div>
-								<p className="text-xs font-semibold text-neutral-900">3. Employee Mailboxes</p>
-								<p className="text-[11px] text-neutral-500">Add company members</p>
-							</div>
-						</Link>
-						<Link href="/licenses" className="flex items-start gap-2.5 rounded-2xl bg-white/90 p-3 shadow-xs hover:bg-white transition">
-							<Sparkles className="mt-0.5 h-4 w-4 shrink-0 text-amber-500" />
-							<div>
-								<p className="text-xs font-semibold text-neutral-900">4. Billing & Seats</p>
-								<p className="text-[11px] text-neutral-500">Manage plan & invoices</p>
-							</div>
-						</Link>
+					<div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+						{setupSteps.map((step) => (
+							<Link
+								key={step.label}
+								href={step.href}
+								className="flex items-start gap-3 rounded-2xl border border-white bg-white/90 p-3.5 shadow-2xs transition hover:border-blue-200 hover:bg-white"
+							>
+								{step.done ? (
+									<CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
+								) : (
+									<Sparkles className="mt-0.5 h-4 w-4 shrink-0 text-amber-500" />
+								)}
+								<div className="min-w-0">
+									<p className="text-xs font-semibold text-neutral-900">{step.label}</p>
+									<p className="truncate text-[11px] text-neutral-500">{step.sub}</p>
+								</div>
+							</Link>
+						))}
 					</div>
 				</div>
 			)}
 
-			{/* Main Modules Grid */}
-			{isOwner ? (
-				<div className="space-y-4">
-					<h2 className="text-lg font-semibold text-neutral-900">Platform Management Modules</h2>
-					<div className="grid gap-4 sm:grid-cols-2">
-						{filteredOwnerModules.map((item) => {
+			{/* Category Tabs & Modules Grid */}
+			<div className="space-y-4">
+				<div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+					<div className="flex flex-wrap items-center gap-1.5 rounded-2xl bg-neutral-200/60 p-1 w-fit">
+						{[
+							{ id: "all", label: "All Controls" },
+							{ id: "directory", label: "Directory & Domains" },
+							{ id: "security", label: "Security & Delivery" },
+							{ id: "automation", label: isOwner ? "Billing & System" : "AI, API & Billing" },
+						].map((tab) => (
+							<button
+								key={tab.id}
+								type="button"
+								onClick={() => setActiveTab(tab.id as typeof activeTab)}
+								className={`rounded-xl px-3.5 py-1.5 text-xs font-semibold transition ${
+									activeTab === tab.id
+										? "bg-white text-neutral-900 shadow-2xs"
+										: "text-neutral-600 hover:text-neutral-900"
+								}`}
+							>
+								{tab.label}
+							</button>
+						))}
+					</div>
+					<span className="text-xs text-neutral-500">
+						Showing {filteredModules.length} {filteredModules.length === 1 ? "module" : "modules"}
+					</span>
+				</div>
+
+				{filteredModules.length === 0 ? (
+					<div className="rounded-3xl border border-dashed border-neutral-300 bg-white p-10 text-center">
+						<p className="text-sm font-medium text-neutral-700">No modules match &ldquo;{search}&rdquo;</p>
+						<button
+							type="button"
+							onClick={() => {
+								setSearch("");
+								setActiveTab("all");
+							}}
+							className="mt-2 text-xs font-semibold text-blue-600 hover:underline"
+						>
+							Clear filters
+						</button>
+					</div>
+				) : (
+					<div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+						{filteredModules.map((item) => {
 							const Icon = item.icon;
-							const q = search.trim().toLowerCase();
-	const matchModule = (item: { title: string; description: string; href: string }) =>
-		!q || item.title.toLowerCase().includes(q) || item.description.toLowerCase().includes(q) || item.href.toLowerCase().includes(q);
-
-	const filteredOwnerModules = ownerMasterModules.filter(matchModule);
-	const filteredDirectoryModules = companyDirectoryModules.filter(matchModule);
-	const filteredSecurityModules = companySecurityModules.filter(matchModule);
-	const filteredIntegrationsModules = companyIntegrationsModules.filter(matchModule);
-
-	return (
+							return (
 								<Link key={item.href} href={item.href} className="group">
-									<Card className="h-full rounded-3xl border border-neutral-200/70 bg-white p-6 shadow-xs transition hover:border-amber-300 hover:bg-amber-50/20">
-										<CardHeader className="flex-row items-center gap-4 space-y-0 py-0">
-											<div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-amber-100 text-amber-800 group-hover:scale-105 transition">
-												<Icon className="h-5 w-5" />
+									<Card className="flex h-full flex-col justify-between rounded-3xl border border-neutral-200/80 bg-white p-5 shadow-2xs transition duration-150 hover:-translate-y-0.5 hover:border-blue-300 hover:shadow-md">
+										<div>
+											<div className="flex items-start justify-between gap-3">
+												<div className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl transition ${item.accent}`}>
+													<Icon className="h-5 w-5" />
+												</div>
+												{item.badge ? (
+													<span className="rounded-full bg-neutral-100 px-2.5 py-1 text-[11px] font-semibold text-neutral-700">
+														{item.badge}
+													</span>
+												) : (
+													<ArrowRight className="h-4 w-4 text-neutral-300 transition group-hover:translate-x-0.5 group-hover:text-blue-600" />
+												)}
 											</div>
-											<div className="min-w-0 flex-1">
-												<h3 className="text-base font-semibold text-neutral-900 group-hover:text-amber-900 transition">{item.title}</h3>
-											</div>
-											<ArrowRight className="h-4 w-4 text-neutral-400 group-hover:text-amber-700 transition" />
-										</CardHeader>
-										<CardContent className="pt-3">
-											<p className="text-sm text-neutral-500">{item.description}</p>
-										</CardContent>
+											<h3 className="mt-4 text-base font-semibold text-neutral-900 group-hover:text-blue-700 transition">
+												{item.title}
+											</h3>
+											<p className="mt-1.5 text-xs leading-relaxed text-neutral-500">{item.description}</p>
+										</div>
+										<div className="mt-4 flex items-center gap-1 text-xs font-semibold text-blue-600 opacity-0 transition group-hover:opacity-100">
+											Open settings <ArrowRight className="h-3.5 w-3.5" />
+										</div>
 									</Card>
 								</Link>
 							);
 						})}
 					</div>
+				)}
+			</div>
 
-					<div className="mt-8">
-						<AdminUpdateCard />
-					</div>
-				</div>
-			) : (
-				<div className="space-y-6">
-					{filteredDirectoryModules.length > 0 && (
-					<div>
-						<h2 className="text-lg font-semibold text-neutral-900">Directory & Organization</h2>
-						<div className="mt-3 grid gap-4 sm:grid-cols-3">
-							{filteredDirectoryModules.map((item) => {
-								const Icon = item.icon;
-								const q = search.trim().toLowerCase();
-	const matchModule = (item: { title: string; description: string; href: string }) =>
-		!q || item.title.toLowerCase().includes(q) || item.description.toLowerCase().includes(q) || item.href.toLowerCase().includes(q);
-
-	const filteredOwnerModules = ownerMasterModules.filter(matchModule);
-	const filteredDirectoryModules = companyDirectoryModules.filter(matchModule);
-	const filteredSecurityModules = companySecurityModules.filter(matchModule);
-	const filteredIntegrationsModules = companyIntegrationsModules.filter(matchModule);
-
-	return (
-									<Link key={item.href} href={item.href} className="group">
-										<Card className="h-full rounded-3xl border border-neutral-200/70 bg-white p-6 shadow-xs transition hover:border-blue-300 hover:bg-blue-50/30">
-											<div className="flex items-center justify-between">
-												<div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-blue-100 text-blue-700 group-hover:scale-105 transition">
-													<Icon className="h-5 w-5" />
-												</div>
-												{item.badge && (
-													<span className="rounded-full bg-neutral-100 px-2.5 py-0.5 text-xs font-medium text-neutral-600">
-														{item.badge}
-													</span>
-												)}
-											</div>
-											<h3 className="mt-4 text-base font-semibold text-neutral-900 group-hover:text-blue-900 transition">{item.title}</h3>
-											<p className="mt-1 text-sm text-neutral-500">{item.description}</p>
-										</Card>
-									</Link>
-								);
-							})}
-						</div>
-					</div>
-					)}
-
-					{filteredSecurityModules.length > 0 && (
-					<div>
-						<h2 className="text-lg font-semibold text-neutral-900">Security, Routing & Compliance</h2>
-						<div className="mt-3 grid gap-4 sm:grid-cols-3">
-							{filteredSecurityModules.map((item) => {
-								const Icon = item.icon;
-								const q = search.trim().toLowerCase();
-	const matchModule = (item: { title: string; description: string; href: string }) =>
-		!q || item.title.toLowerCase().includes(q) || item.description.toLowerCase().includes(q) || item.href.toLowerCase().includes(q);
-
-	const filteredOwnerModules = ownerMasterModules.filter(matchModule);
-	const filteredDirectoryModules = companyDirectoryModules.filter(matchModule);
-	const filteredSecurityModules = companySecurityModules.filter(matchModule);
-	const filteredIntegrationsModules = companyIntegrationsModules.filter(matchModule);
-
-	return (
-									<Link key={item.href} href={item.href} className="group">
-										<Card className="h-full rounded-3xl border border-neutral-200/70 bg-white p-6 shadow-xs transition hover:border-blue-300 hover:bg-blue-50/30">
-											<div className="flex items-center justify-between">
-												<div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-neutral-100 text-neutral-700 group-hover:scale-105 group-hover:bg-blue-100 group-hover:text-blue-700 transition">
-													<Icon className="h-5 w-5" />
-												</div>
-												{item.badge && (
-													<span className="rounded-full bg-blue-100 px-2.5 py-0.5 text-xs font-semibold text-blue-900">
-														{item.badge}
-													</span>
-												)}
-											</div>
-											<h3 className="mt-4 text-base font-semibold text-neutral-900 group-hover:text-blue-900 transition">{item.title}</h3>
-											<p className="mt-1 text-sm text-neutral-500">{item.description}</p>
-										</Card>
-									</Link>
-								);
-							})}
-						</div>
-					</div>
-					)}
-
-					{filteredIntegrationsModules.length > 0 && (
-					<div>
-						<h2 className="text-lg font-semibold text-neutral-900">Integrations, AI & Domain Configuration</h2>
-						<div className="mt-3 grid gap-4 sm:grid-cols-3">
-							{filteredIntegrationsModules.map((item) => {
-								const Icon = item.icon;
-								const q = search.trim().toLowerCase();
-	const matchModule = (item: { title: string; description: string; href: string }) =>
-		!q || item.title.toLowerCase().includes(q) || item.description.toLowerCase().includes(q) || item.href.toLowerCase().includes(q);
-
-	const filteredOwnerModules = ownerMasterModules.filter(matchModule);
-	const filteredDirectoryModules = companyDirectoryModules.filter(matchModule);
-	const filteredSecurityModules = companySecurityModules.filter(matchModule);
-	const filteredIntegrationsModules = companyIntegrationsModules.filter(matchModule);
-
-	return (
-									<Link key={item.href} href={item.href} className="group">
-										<Card className="h-full rounded-3xl border border-neutral-200/70 bg-white p-6 shadow-xs transition hover:border-blue-300 hover:bg-blue-50/30">
-											<div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-neutral-100 text-neutral-700 group-hover:scale-105 group-hover:bg-blue-100 group-hover:text-blue-700 transition">
-												<Icon className="h-5 w-5" />
-											</div>
-											<h3 className="mt-4 text-base font-semibold text-neutral-900 group-hover:text-blue-900 transition">{item.title}</h3>
-											<p className="mt-1 text-sm text-neutral-500">{item.description}</p>
-										</Card>
-									</Link>
-								);
-							})}
-						</div>
-					</div>
-					)}
+			{isOwner && (
+				<div className="pt-2">
+					<AdminUpdateCard />
 				</div>
 			)}
 		</div>
