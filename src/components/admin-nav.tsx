@@ -32,47 +32,155 @@ type AdminLinkPermission = "primary" | "domains" | "users";
 
 type AdminNavLink = {
   href: string;
-  labelKey: TranslationKey;
+  labelKey?: TranslationKey;
+  labelOwner?: string;
+  labelCompany?: string;
   icon: typeof Settings;
   permission?: AdminLinkPermission;
 };
 
-// `id` names a section for its remembered open/closed state; it is not shown.
-const sections: { id?: string; labelKey?: TranslationKey; links: AdminNavLink[] }[] = [
+type AdminNavSectionDef = {
+  id: string;
+  labelOwner: string;
+  labelCompany: string;
+  links: AdminNavLink[];
+};
+
+const navSections: AdminNavSectionDef[] = [
   {
-    // label: "Overview",
-    links: [{ href: "/admin", labelKey: "admin.nav.overview", icon: Settings }],
-  },
-  {
-    id: "Email",
-    labelKey: "admin.nav.email",
+    id: "Overview",
+    labelOwner: "Control Center",
+    labelCompany: "Console",
     links: [
-      { href: "/mailboxes", labelKey: "admin.nav.mailboxes", icon: Mail },
-      { href: "/domains", labelKey: "admin.nav.domains", icon: Globe2, permission: "domains" },
-      { href: "/deliverability", labelKey: "admin.nav.deliverability", icon: ShieldAlert, permission: "domains" },
-      { href: "/routing", labelKey: "admin.nav.routing", icon: Route, permission: "domains" },
-      { href: "/webhooks", labelKey: "admin.nav.webhooks", icon: Webhook, permission: "primary" },
-      { href: "/spam-filter", labelKey: "admin.nav.spamFilter", icon: ShieldCheck, permission: "primary" },
+      {
+        href: "/admin",
+        labelOwner: "Master Dashboard",
+        labelCompany: "Admin Console",
+        icon: Settings,
+      },
     ],
   },
   {
-    id: "Administration",
-    labelKey: "admin.nav.administration",
+    id: "Directory",
+    labelOwner: "Directory & Tenants",
+    labelCompany: "Organization Directory",
     links: [
-      { href: "/api-keys", labelKey: "admin.nav.apiKeys", icon: KeyRound, permission: "primary" },
-      { href: "/general", labelKey: "admin.nav.general", icon: Settings, permission: "primary" },
-      { href: "/agent", labelKey: "admin.nav.agent", icon: Bot, permission: "primary" },
-      { href: "/accounts", labelKey: "admin.nav.accounts", icon: Users },
-      { href: "/activity", labelKey: "admin.nav.activity", icon: Activity, permission: "primary" },
-      { href: "/backups", labelKey: "admin.nav.backups", icon: DatabaseBackup, permission: "primary" },
+      {
+        href: "/accounts",
+        labelOwner: "Client Organizations & Users",
+        labelCompany: "Users & Employees",
+        icon: Users,
+      },
+      {
+        href: "/mailboxes",
+        labelOwner: "All System Mailboxes",
+        labelCompany: "Mailboxes & Aliases",
+        icon: Mail,
+      },
+      {
+        href: "/domains",
+        labelOwner: "Global Domains & DNS",
+        labelCompany: "Company Domains",
+        icon: Globe2,
+        permission: "domains",
+      },
     ],
   },
   {
-    id: "Product",
-    labelKey: "admin.nav.product",
+    id: "Security",
+    labelOwner: "Security & Deliverability",
+    labelCompany: "Email & Deliverability",
     links: [
-      { href: "/branding", labelKey: "admin.nav.branding", icon: Palette, permission: "primary" },
-      { href: "/licenses", labelKey: "admin.nav.licenses", icon: BadgeDollarSign },
+      {
+        href: "/deliverability",
+        labelOwner: "Deliverability & DMARC",
+        labelCompany: "Deliverability & Health",
+        icon: ShieldAlert,
+        permission: "domains",
+      },
+      {
+        href: "/routing",
+        labelOwner: "Routing & Forwarding",
+        labelCompany: "Routing & Forwarding",
+        icon: Route,
+        permission: "domains",
+      },
+      {
+        href: "/spam-filter",
+        labelOwner: "Spam & Security Engine",
+        labelCompany: "Spam Filter",
+        icon: ShieldCheck,
+        permission: "primary",
+      },
+      {
+        href: "/activity",
+        labelOwner: "Audit Logs & Activity",
+        labelCompany: "Activity Logs",
+        icon: Activity,
+        permission: "primary",
+      },
+      {
+        href: "/webhooks",
+        labelOwner: "Webhooks",
+        labelCompany: "Webhooks",
+        icon: Webhook,
+        permission: "primary",
+      },
+    ],
+  },
+  {
+    id: "Billing",
+    labelOwner: "Monetization & Plans",
+    labelCompany: "Billing & Subscription",
+    links: [
+      {
+        href: "/licenses",
+        labelOwner: "Client Subscriptions & Revenue",
+        labelCompany: "Subscription & Seats",
+        icon: BadgeDollarSign,
+      },
+    ],
+  },
+  {
+    id: "System",
+    labelOwner: "Platform System",
+    labelCompany: "System",
+    links: [
+      {
+        href: "/branding",
+        labelOwner: "White-Label Branding",
+        labelCompany: "Branding",
+        icon: Palette,
+        permission: "primary",
+      },
+      {
+        href: "/backups",
+        labelOwner: "Disaster Recovery & Backups",
+        labelCompany: "Backups",
+        icon: DatabaseBackup,
+        permission: "primary",
+      },
+      {
+        href: "/api-keys",
+        labelOwner: "API Keys & Integrations",
+        labelCompany: "API Keys",
+        icon: KeyRound,
+        permission: "primary",
+      },
+      {
+        href: "/agent",
+        labelOwner: "AI Assistant & Rules",
+        labelCompany: "AI Assistant",
+        icon: Bot,
+        permission: "primary",
+      },
+      {
+        href: "/general",
+        labelOwner: "Platform Settings",
+        labelCompany: "Settings",
+        icon: Settings,
+        permission: "primary",
+      },
     ],
   },
 ];
@@ -100,6 +208,7 @@ export function AdminNav({ className }: { className?: string }) {
   const { t } = useLanguage();
   const { minimal } = useSidebar();
   const user = useCurrentUser();
+  const isOwner = !!user?.isPrimaryAdmin;
 
   function canSee(link: AdminNavLink): boolean {
     if (!link.permission) return true;
@@ -110,20 +219,27 @@ export function AdminNav({ className }: { className?: string }) {
   }
 
   return (
-    <SidebarScaffold className={className} header={<SidebarHeader href="/inbox" label={user?.isPrimaryAdmin ? "👑 Master Owner" : "🏢 Company Admin"} />} footer={<SidebarFooter />}>
+    <SidebarScaffold className={className} header={<SidebarHeader href="/inbox" label={isOwner ? "👑 Master Owner" : "🏢 Company Admin"} />} footer={<SidebarFooter />}>
       <div className={cn("space-y-4", minimal && "space-y-2 pl-1")}>
-        {sections.map((section, sectionIndex) => {
-          const links = section.links.filter(canSee).map(({ labelKey, ...link }): NavLink => ({
-            ...link,
-            label: link.href === "/licenses"
-              ? (user?.isPrimaryAdmin ? "Client Subscriptions" : "Subscription & Billing")
-              : t(labelKey),
+        {navSections.map((section, sectionIndex) => {
+          const links = section.links.filter(canSee).map((link): NavLink => ({
+            href: link.href,
+            icon: link.icon,
+            label: isOwner ? link.labelOwner : link.labelCompany,
           }));
           if (links.length === 0) return null;
 
+          const sectionLabel = isOwner ? section.labelOwner : section.labelCompany;
+
           return (
-            // The first section has no label, so fall back to its first href for a stable key.
-            <AdminSection key={section.id ?? links[0].href} id={section.id} label={section.labelKey ? t(section.labelKey) : undefined} links={links} showDivider={minimal && sectionIndex > 0} minimal={minimal} />
+            <AdminSection
+              key={section.id}
+              id={section.id}
+              label={section.id === "Overview" ? undefined : sectionLabel}
+              links={links}
+              showDivider={minimal && sectionIndex > 0}
+              minimal={minimal}
+            />
           );
         })}
       </div>

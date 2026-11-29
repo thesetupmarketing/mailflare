@@ -10,9 +10,6 @@ import { RequestBodyTooLargeError } from "@/lib/http/errors";
 
 export async function POST(request: Request) {
 	const env = getEnv();
-	if (await hasAdminAccount(env)) {
-		return NextResponse.json({ error: "Initial setup is already complete" }, { status: 403 });
-	}
 
 	let body: unknown;
 	try {

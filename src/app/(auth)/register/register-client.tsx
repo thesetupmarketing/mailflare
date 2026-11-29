@@ -124,6 +124,10 @@ export function RegisterClient() {
       setPrimaryDomainSendingRequested(data.primaryDomain?.sendingRequested ?? null);
       setManagesDns(data.managesDns ?? true);
       setPreparationComplete(true);
+      if (data.hasAdminAccount) {
+        // Platform already initialized: new company registrations proceed directly to domain input
+        setStep(2);
+      }
     } catch (error) {
       setError(error instanceof Error ? error.message : t("setup.prepFailed"));
     } finally {
@@ -245,54 +249,44 @@ export function RegisterClient() {
     }
   }
 
-  const showDomainStep = hasPrimaryDomain === false && step === 2;
+  const showDomainStep = (hasPrimaryDomain === false || hasAdminAccount === true) && step === 2;
 
-  if (hasAdminAccount === true) {
-    return (
-      <AuthShell
-        icon={MailPlus}
-        title={t("setup.closedTitle")}
-        footer={
-          <Link
-            href="/login"
-            className="inline-flex items-center gap-2 hover:underline"
-          >
-            {t("setup.signInInstead")}
-            <ArrowRight className="h-4 w-4" />
-          </Link>
-        }
-      >
-        <div className="space-y-5">
-          <p className="text-sm leading-6 text-neutral-600">
-            {t("setup.alreadyHasAccount", { domain: primaryDomain ?? t("setup.thisWorkspace") })}
-          </p>
-          <Button
-            type="button"
-            className="h-11 w-full rounded-full px-6 active:scale-[0.98]"
-            onClick={() => router.push("/login")}
-          >
-            {t("setup.goToLogin")}
-          </Button>
-        </div>
-      </AuthShell>
-    );
-  }
+  const isTenantRegistration = hasAdminAccount === true;
 
   return (
     <AuthShell
       icon={MailPlus}
-      title={step === 1 ? t("setup.prepareTitle") : showDomainStep ? t("setup.addDomainTitle") : t("setup.createMailboxTitle")}
-      // description={
-      // 	showDomainStep
-      // 		? "Connect the primary Cloudflare zone first so routing records can be created before the first mailbox."
-      // 		: `Choose a mailbox username on ${accountDomain ?? "the primary domain"} and add a recovery email.`
-      // }
+      title={
+        isTenantRegistration
+          ? step === 2
+            ? "Register Company Domain"
+            : "Create Company Admin Account"
+          : step === 1
+            ? t("setup.prepareTitle")
+            : showDomainStep
+              ? t("setup.addDomainTitle")
+              : t("setup.createMailboxTitle")
+      }
+      footer={
+        <Link
+          href="/login"
+          className="inline-flex items-center gap-2 hover:underline"
+        >
+          {t("setup.signInInstead")}
+          <ArrowRight className="h-4 w-4" />
+        </Link>
+      }
       steps={
-        [
-          { label: t("setup.stepSystem"), active: step === 1 },
-          { label: t("setup.stepDomain"), active: step === 2 },
-          { label: t("setup.stepAccount"), active: step === 3 },
-        ]
+        isTenantRegistration
+          ? [
+              { label: "Company Domain", active: step === 2 },
+              { label: "Admin Account", active: step === 3 },
+            ]
+          : [
+              { label: t("setup.stepSystem"), active: step === 1 },
+              { label: t("setup.stepDomain"), active: step === 2 },
+              { label: t("setup.stepAccount"), active: step === 3 },
+            ]
       }
     >
       {step === 1 ? (
