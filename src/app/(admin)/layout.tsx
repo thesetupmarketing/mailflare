@@ -23,7 +23,8 @@ import { RouteTitle } from "@/components/route-title";
 
 const primaryOnlyPrefixes = [
   "/branding",
-  "/backups/restore",
+  "/backups",
+  "/agent",
 ];
 
 export default function DashboardLayout({

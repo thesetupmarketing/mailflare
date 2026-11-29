@@ -163,14 +163,6 @@ export default function AdminSettingsPage() {
 			accent: "bg-slate-100 text-slate-700 group-hover:bg-slate-800 group-hover:text-white",
 		},
 		{
-			href: "/agent",
-			title: "AI Triage & Smart Rules",
-			description: "Automate inbox sorting, AI-assisted reply drafts, and organizational mail workflows.",
-			icon: Bot,
-			category: "automation",
-			accent: "bg-violet-50 text-violet-600 group-hover:bg-violet-600 group-hover:text-white",
-		},
-		{
 			href: "/api-keys",
 			title: "API Keys & Integrations",
 			description: "Generate scoped API tokens for CRM, ERP, and external server integrations.",
@@ -189,18 +181,10 @@ export default function AdminSettingsPage() {
 		{
 			href: "/general",
 			title: "Storage & Domain Limits",
-			description: "Configure outbound attachment sizes, WebDAV access, and organization storage rules.",
+			description: "View outbound attachment sizes, WebDAV sync status, and organization storage limits.",
 			icon: Settings,
 			category: "automation",
 			accent: "bg-neutral-100 text-neutral-700 group-hover:bg-neutral-800 group-hover:text-white",
-		},
-		{
-			href: "/backups",
-			title: "Data Export & Archive",
-			description: "Export organization email archives and mailbox snapshots for compliance.",
-			icon: DatabaseBackup,
-			category: "automation",
-			accent: "bg-cyan-50 text-cyan-600 group-hover:bg-cyan-600 group-hover:text-white",
 		},
 		{
 			href: "/licenses",

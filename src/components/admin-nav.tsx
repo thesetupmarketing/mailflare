@@ -145,8 +145,8 @@ const navSections: AdminNavSectionDef[] = [
       {
         href: "/agent",
         labelOwner: "AI Assistant & Rules",
-        labelCompany: "AI Assistant & Rules",
         icon: Bot,
+        permission: "primary",
       },
     ],
   },
@@ -170,8 +170,8 @@ const navSections: AdminNavSectionDef[] = [
       {
         href: "/backups",
         labelOwner: "Disaster Recovery & Backups",
-        labelCompany: "Data Export & Backups",
         icon: DatabaseBackup,
+        permission: "primary",
       },
     ],
   },

@@ -3,7 +3,7 @@ import { getDb } from "@/db";
 import { appSettings } from "@/db/schema";
 import { getEnv } from "@/lib/cloudflare";
 import { requireSessionUser } from "@/lib/api/auth";
-import { isPrimaryAdmin } from "@/lib/auth/admin";
+import { assertAdmin, isPrimaryAdmin } from "@/lib/auth/admin";
 import { hasValidSessionMutationOrigin } from "@/lib/auth/origin";
 import { clampOutboundAttachmentMb } from "@/lib/email/attachment-limits";
 import { getOutboundAttachmentCeilingMb, getOutboundAttachmentMaxMb } from "@/lib/email/attachment-policy";
@@ -32,7 +32,11 @@ export async function GET(request: Request) {
 	const env = getEnv();
 	const auth = await requireSessionUser(env, request);
 	if (auth.error) return auth.error;
-	if (!isPrimaryAdmin(auth.user)) return Response.json({ error: "Forbidden" }, { status: 403 });
+	try {
+		assertAdmin(auth.user);
+	} catch {
+		return Response.json({ error: "Forbidden" }, { status: 403 });
+	}
 	return Response.json(await readSettings(env), { headers: { "Cache-Control": "no-store" } });
 }
 
