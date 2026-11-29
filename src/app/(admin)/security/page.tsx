@@ -51,12 +51,22 @@ export default function OrganizationSecurityPage() {
 	const [savedNotice, setSavedNotice] = useState(false);
 
 	useEffect(() => {
-		async function loadUsers() {
+		async function loadUsersAndPolicy() {
 			try {
-				const res = await authFetch("/api/accounts");
-				const data = (await res.json()) as { accounts?: UserSecuritySummary[] };
-				if (Array.isArray(data.accounts)) {
-					setAccounts(data.accounts);
+				const [accountsRes, policyRes] = await Promise.allSettled([
+					authFetch("/api/accounts").then((r) => r.json()),
+					authFetch("/api/org/security-policy").then((r) => r.json()),
+				]);
+				if (accountsRes.status === "fulfilled" && Array.isArray(accountsRes.value?.accounts)) {
+					setAccounts(accountsRes.value.accounts);
+				}
+				if (policyRes.status === "fulfilled" && policyRes.value?.policy) {
+					const p = policyRes.value.policy;
+					setRequireMfa(!!p.requireMfa);
+					setAllowTotp(p.allowTotp !== false);
+					setAllowPasskeys(p.allowPasskeys !== false);
+					setRequireStepUp(p.requireStepUp !== false);
+					if (typeof p.minPasswordLength === "number") setMinPasswordLength(p.minPasswordLength);
 				}
 			} catch {
 				setAccounts([]);
@@ -64,17 +74,30 @@ export default function OrganizationSecurityPage() {
 				setLoading(false);
 			}
 		}
-		loadUsers();
+		loadUsersAndPolicy();
 	}, []);
 
 	const totalUsers = accounts.length || 1;
 	const mfaActiveUsers = accounts.filter((a) => a.mfaActive).length;
 	const mfaPercentage = Math.round((mfaActiveUsers / totalUsers) * 100);
 
-	const handleSavePolicies = (e: React.FormEvent) => {
+	const handleSavePolicies = async (e: React.FormEvent) => {
 		e.preventDefault();
-		setSavedNotice(true);
-		setTimeout(() => setSavedNotice(false), 3000);
+		const res = await authFetch("/api/org/security-policy", {
+			method: "PUT",
+			headers: { "Content-Type": "application/json" },
+			body: JSON.stringify({
+				requireMfa,
+				allowTotp,
+				allowPasskeys,
+				requireStepUp,
+				minPasswordLength,
+			}),
+		});
+		if (res.ok) {
+			setSavedNotice(true);
+			setTimeout(() => setSavedNotice(false), 3000);
+		}
 	};
 
 	return (

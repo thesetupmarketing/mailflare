@@ -149,12 +149,13 @@ export async function PATCH(request: Request, { params }: AccountRouteParams) {
 	// The primary admin always stays an enabled admin; only a transfer can move the role.
 	const role = account.isPrimaryAdmin ? "admin" : actorIsPrimary ? parsed.data.role : account.role;
 	const disabled = account.isPrimaryAdmin ? false : parsed.data.disabled;
+	const canDelegateInOrg = actorIsPrimary || (!account.isPrimaryAdmin && account.createdByUserId === actor.id);
 	await db.update(users).set({
 		role,
 		disabled,
 		canManageMailboxes: parsed.data.canManageMailboxes,
-		...(actorIsPrimary && parsed.data.canManageDomains !== undefined ? { canManageDomains: parsed.data.canManageDomains } : {}),
-		...(actorIsPrimary && parsed.data.canManageUsers !== undefined ? { canManageUsers: parsed.data.canManageUsers } : {}),
+		...(canDelegateInOrg && parsed.data.canManageDomains !== undefined ? { canManageDomains: parsed.data.canManageDomains } : {}),
+		...(canDelegateInOrg && parsed.data.canManageUsers !== undefined ? { canManageUsers: parsed.data.canManageUsers } : {}),
 		...(parsed.data.calendarEnabled !== undefined ? { calendarEnabled: parsed.data.calendarEnabled } : {}),
 		...(parsed.data.driveEnabled !== undefined ? { driveEnabled: parsed.data.driveEnabled } : {}),
 		...(parsed.data.forwardingEmail !== undefined ? { forwardingEmail: parsed.data.forwardingEmail } : {}),

@@ -8,6 +8,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { authFetch } from "@/lib/auth/client";
 
 type PlanId = "starter" | "pro" | "team";
 
@@ -24,12 +25,12 @@ export function CompanyBillingClient({
 	userEmail?: string;
 }) {
 	const domainName = userEmail.split("@")[1] || "yourcompany.com";
-	const storageKey = `qurexmail:billing:${domainName}`;
 
 	const [currentPlan, setCurrentPlan] = useState<PlanId>("starter");
 	const [cycle, setCycle] = useState<"monthly" | "yearly">("yearly");
 	const [cardLast4, setCardLast4] = useState<string | null>(null);
 	const [cardExp, setCardExp] = useState<string | null>(null);
+	const [saving, setSaving] = useState(false);
 
 	const [cardModalOpen, setCardModalOpen] = useState(false);
 	const [cardNumber, setCardNumber] = useState("");
@@ -40,38 +41,53 @@ export function CompanyBillingClient({
 	const [checkoutPlan, setCheckoutPlan] = useState<"pro" | "team" | null>(null);
 
 	useEffect(() => {
-		try {
-			const raw = window.localStorage.getItem(storageKey);
-			if (!raw) return;
-			const parsed = JSON.parse(raw) as SavedBilling;
-			if (parsed.plan === "starter" || parsed.plan === "pro" || parsed.plan === "team") {
-				setCurrentPlan(parsed.plan);
+		async function loadBilling() {
+			try {
+				const res = await authFetch("/api/org/billing");
+				if (!res.ok) return;
+				const data = (await res.json()) as { billing?: SavedBilling };
+				if (!data.billing) return;
+				setCurrentPlan(data.billing.plan);
+				setCycle(data.billing.cycle);
+				if (data.billing.cardLast4) setCardLast4(data.billing.cardLast4);
+				if (data.billing.cardExp) setCardExp(data.billing.cardExp);
+			} catch {
+				// Ignore transient load error
 			}
-			if (parsed.cycle === "monthly" || parsed.cycle === "yearly") {
-				setCycle(parsed.cycle);
-			}
-			if (parsed.cardLast4) setCardLast4(parsed.cardLast4);
-			if (parsed.cardExp) setCardExp(parsed.cardExp);
-		} catch {
-			// Ignore malformed storage
 		}
-	}, [storageKey]);
+		loadBilling();
+	}, []);
 
-	function persistBilling(next: SavedBilling) {
+	async function persistBilling(next: SavedBilling) {
+		setSaving(true);
 		try {
-			window.localStorage.setItem(storageKey, JSON.stringify(next));
-		} catch {
-			// Ignore storage errors
+			const res = await authFetch("/api/org/billing", {
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify(next),
+			});
+			const data = (await res.json().catch(() => ({}))) as { checkoutUrl?: string; billing?: SavedBilling };
+			if (data.checkoutUrl) {
+				window.location.href = data.checkoutUrl;
+				return;
+			}
+			if (data.billing) {
+				setCurrentPlan(data.billing.plan);
+				setCycle(data.billing.cycle);
+				if (data.billing.cardLast4) setCardLast4(data.billing.cardLast4);
+				if (data.billing.cardExp) setCardExp(data.billing.cardExp);
+			}
+		} finally {
+			setSaving(false);
 		}
 	}
 
-	const handleSaveCard = (e: React.FormEvent) => {
+	const handleSaveCard = async (e: React.FormEvent) => {
 		e.preventDefault();
 		const digits = cardNumber.replace(/\D/g, "");
 		const last4 = digits.slice(-4) || "0000";
-		setCardLast4(last4);
-		setCardExp(cardExpInput || "12/28");
-		persistBilling({ plan: currentPlan, cycle, cardLast4: last4, cardExp: cardExpInput || "12/28" });
+		const exp = cardExpInput || "12/28";
+		await persistBilling({ plan: currentPlan, cycle, cardLast4: last4, cardExp: exp });
 		setCardSaved(true);
 		setTimeout(() => {
 			setCardSaved(false);
@@ -79,7 +95,7 @@ export function CompanyBillingClient({
 		}, 1000);
 	};
 
-	const handleConfirmPlan = (e: React.FormEvent) => {
+	const handleConfirmPlan = async (e: React.FormEvent) => {
 		e.preventDefault();
 		if (!checkoutPlan) return;
 		let nextLast4 = cardLast4;
@@ -88,11 +104,8 @@ export function CompanyBillingClient({
 			const digits = cardNumber.replace(/\D/g, "");
 			nextLast4 = digits.slice(-4) || "0000";
 			nextExp = cardExpInput || "12/28";
-			setCardLast4(nextLast4);
-			setCardExp(nextExp);
 		}
-		setCurrentPlan(checkoutPlan);
-		persistBilling({
+		await persistBilling({
 			plan: checkoutPlan,
 			cycle,
 			...(nextLast4 ? { cardLast4: nextLast4, cardExp: nextExp ?? undefined } : {}),

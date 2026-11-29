@@ -5,7 +5,8 @@ export type SendingProvider = "none" | "cloudflare" | "resend" | "ses";
 export type OutboundProviderConfig =
 	| { provider: "cloudflare" }
 	| { provider: "resend"; apiKey: string }
-	| { provider: "ses"; config: AwsConfig };
+	| { provider: "ses"; config: AwsConfig }
+	| { provider: "custom_relay"; url: string; secret: string | null };
 
 export type OutboundProviderAttachment = {
 	filename: string;

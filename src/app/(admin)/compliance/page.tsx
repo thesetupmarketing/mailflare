@@ -1,13 +1,34 @@
 "use client";
 
 import Link from "next/link";
-import { Activity, ArrowRight, CheckCircle2, KeyRound, ShieldAlert, ShieldCheck } from "@/components/icons";
+import { useState } from "react";
+import { Activity, ArrowRight, CheckCircle2, Download, KeyRound, ShieldAlert, ShieldCheck } from "@/components/icons";
+import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { useCurrentUser } from "@/hooks/use-current-user";
 
 export default function ComplianceAndVaultPage() {
 	const user = useCurrentUser();
 	const isOwner = !!user?.isPrimaryAdmin;
+	const [exporting, setExporting] = useState(false);
+
+	async function handleExportArchive() {
+		setExporting(true);
+		try {
+			const res = await fetch("/api/org/export");
+			if (!res.ok) return;
+			const blob = await res.blob();
+			const url = URL.createObjectURL(blob);
+			const a = document.createElement("a");
+			a.href = url;
+			const host = user?.email?.split("@")[1] || "organization";
+			a.download = `qurexmail-archive-${host}-${new Date().toISOString().slice(0, 10)}.json`;
+			a.click();
+			URL.revokeObjectURL(url);
+		} finally {
+			setExporting(false);
+		}
+	}
 
 	const controls = [
 		{
@@ -80,6 +101,27 @@ export default function ComplianceAndVaultPage() {
 					);
 				})}
 			</div>
+
+			{/* Organization Archive Export */}
+			<Card className="rounded-3xl border border-neutral-200/80 bg-white p-6 shadow-2xs">
+				<div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+					<div>
+						<h2 className="text-base font-semibold text-neutral-900">Organization Data Export & Archive</h2>
+						<p className="mt-1 text-xs text-neutral-500">
+							Download a scoped compliance archive of your organization&apos;s domains, users, mailboxes, and messages.
+						</p>
+					</div>
+					<Button
+						type="button"
+						onClick={handleExportArchive}
+						disabled={exporting}
+						className="rounded-full bg-neutral-900 hover:bg-neutral-800 text-white shrink-0"
+					>
+						<Download className="h-4 w-4" />
+						{exporting ? "Exporting..." : "Download Organization Archive"}
+					</Button>
+				</div>
+			</Card>
 		</div>
 	);
 }

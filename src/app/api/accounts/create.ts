@@ -1,4 +1,5 @@
-import { eq, inArray } from "drizzle-orm";
+import { eq, inArray, or } from "drizzle-orm";
+import { getOrgBilling, getOrgSecurityPolicy, getPlanSeatLimit, resolveOrgAdminId } from "@/lib/org/settings";
 import { isUniqueConstraintError } from "@/lib/database-errors";
 import { NextResponse } from "next/server";
 import { getDb } from "@/db";
@@ -24,9 +25,35 @@ type AccountAdminActor = {
 
 /** Shared by dashboard and admin API/MCP account creation. */
 export async function createAccountResponse(env: CloudflareEnv, actor: AccountAdminActor, input: CreateUserAccountInput) {
-	const seatError = await getAccountSeatError(env);
-	if (seatError) return NextResponse.json({ error: seatError }, { status: 403 });
 	const db = getDb(env);
+	const orgAdminId = resolveOrgAdminId(actor);
+	const [seatError, orgBilling, securityPolicy] = await Promise.all([
+		getAccountSeatError(env),
+		getOrgBilling(env, orgAdminId),
+		getOrgSecurityPolicy(env, orgAdminId),
+	]);
+	if (seatError) return NextResponse.json({ error: seatError }, { status: 403 });
+	if (!actor.isPrimaryAdmin) {
+		const orgSeatLimit = getPlanSeatLimit(orgBilling.plan);
+		if (orgSeatLimit !== null) {
+			const orgUsers = await db
+				.select({ id: users.id })
+				.from(users)
+				.where(or(eq(users.id, orgAdminId), eq(users.createdByUserId, orgAdminId)));
+			if (orgUsers.length >= orgSeatLimit) {
+				return NextResponse.json(
+					{ error: `Your organization's ${orgBilling.plan} plan allows up to ${orgSeatLimit} seats. Upgrade your plan in Billing & Plans to add more users.` },
+					{ status: 403 },
+				);
+			}
+		}
+	}
+	if (input.password.length < securityPolicy.minPasswordLength) {
+		return NextResponse.json(
+			{ error: `Organization security policy requires passwords of at least ${securityPolicy.minPasswordLength} characters.` },
+			{ status: 400 },
+		);
+	}
 	const adminUserId = actor.id;
 	const domainOwnerIds = domainOwnerIdsForAdmin(actor);
 	const primaryDomain = await getDomainForAdmin(db, actor, input.domainId);
@@ -81,6 +108,7 @@ export async function createAccountResponse(env: CloudflareEnv, actor: AccountAd
 			canManageMailboxes: isNewAdmin,
 			canManageDomains: isNewAdmin,
 			canManageUsers: isNewAdmin,
+			requireSecondFactor: securityPolicy.requireMfa,
 		}).returning();
 		const mailboxInsert = db.insert(mailboxes).values(mailbox);
 		// Seven bound columns per alias — the four fields below plus the
