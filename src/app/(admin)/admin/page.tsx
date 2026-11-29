@@ -113,6 +113,14 @@ export default function AdminSettingsPage() {
 			badge: `${stats.mailboxesCount} Inboxes`,
 		},
 		{
+			href: "/groups",
+			title: "Groups & Distribution Lists",
+			description: "Organize shared team inboxes, department addresses, and multi-alias routing.",
+			icon: Users,
+			category: "directory",
+			accent: "bg-purple-50 text-purple-600 group-hover:bg-purple-600 group-hover:text-white",
+		},
+		{
 			href: "/domains",
 			title: "Domains & DNS Records",
 			description: "Connect custom domains and verify MX, SPF, DKIM, and DMARC records.",
@@ -129,6 +137,14 @@ export default function AdminSettingsPage() {
 			category: "security",
 			accent: "bg-emerald-50 text-emerald-600 group-hover:bg-emerald-600 group-hover:text-white",
 			badge: `${mfaPercentage}% Protected`,
+		},
+		{
+			href: "/compliance",
+			title: "Compliance & Security Vault",
+			description: "SOC 2 / ISO 27001 governance, DMARC enforcement, retention, and audit trail controls.",
+			icon: ShieldCheck,
+			category: "security",
+			accent: "bg-green-50 text-green-600 group-hover:bg-green-600 group-hover:text-white",
 		},
 		{
 			href: "/spam-filter",
@@ -185,6 +201,14 @@ export default function AdminSettingsPage() {
 			icon: Settings,
 			category: "automation",
 			accent: "bg-neutral-100 text-neutral-700 group-hover:bg-neutral-800 group-hover:text-white",
+		},
+		{
+			href: "/migration",
+			title: "Migration & Mail Clients",
+			description: "Import MBOX/EML from Google, Outlook, or Zoho and configure App Passwords for IMAP/SMTP.",
+			icon: Mail,
+			category: "automation",
+			accent: "bg-sky-50 text-sky-600 group-hover:bg-sky-600 group-hover:text-white",
 		},
 		{
 			href: "/licenses",
@@ -280,6 +304,14 @@ export default function AdminSettingsPage() {
 			icon: Webhook,
 			category: "automation",
 			accent: "bg-fuchsia-50 text-fuchsia-600 group-hover:bg-fuchsia-600 group-hover:text-white",
+		},
+		{
+			href: "/ai-usage",
+			title: "AI Assistant & Usage",
+			description: "Configure platform AI models, token usage, and smart triage automation.",
+			icon: Bot,
+			category: "automation",
+			accent: "bg-violet-50 text-violet-600 group-hover:bg-violet-600 group-hover:text-white",
 		},
 	];
 

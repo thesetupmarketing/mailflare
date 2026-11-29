@@ -78,6 +78,12 @@ const navSections: AdminNavSectionDef[] = [
         icon: Mail,
       },
       {
+        href: "/groups",
+        labelOwner: "Shared Groups & Lists",
+        labelCompany: "Groups & Shared Inboxes",
+        icon: Users,
+      },
+      {
         href: "/domains",
         labelOwner: "Global Domains & DNS",
         labelCompany: "Company Domains",
@@ -96,6 +102,12 @@ const navSections: AdminNavSectionDef[] = [
         labelOwner: "2FA, Passkeys & MFA",
         labelCompany: "2FA, Passkeys & MFA",
         icon: KeyRound,
+      },
+      {
+        href: "/compliance",
+        labelOwner: "Compliance & Vault",
+        labelCompany: "Compliance & Retention",
+        icon: ShieldCheck,
       },
       {
         href: "/spam-filter",
@@ -166,6 +178,12 @@ const navSections: AdminNavSectionDef[] = [
         labelOwner: "Platform Settings",
         labelCompany: "Domain Settings",
         icon: Settings,
+      },
+      {
+        href: "/migration",
+        labelOwner: "Migration & Mail Clients",
+        labelCompany: "Migration & Mail Clients",
+        icon: Mail,
       },
       {
         href: "/backups",
