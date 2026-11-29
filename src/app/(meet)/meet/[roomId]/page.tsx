@@ -56,7 +56,15 @@ type SignalPacket = {
 	payload: unknown;
 };
 
-function RemoteVideoTile({ stream, participant }: { stream: MediaStream | undefined; participant: Participant }) {
+function RemoteVideoTile({
+	stream,
+	participant,
+	muteOriginalAudio,
+}: {
+	stream: MediaStream | undefined;
+	participant: Participant;
+	muteOriginalAudio: boolean;
+}) {
 	const videoRef = useRef<HTMLVideoElement | null>(null);
 	useEffect(() => {
 		if (videoRef.current && stream) {
@@ -67,7 +75,7 @@ function RemoteVideoTile({ stream, participant }: { stream: MediaStream | undefi
 	return (
 		<div className="relative aspect-video overflow-hidden rounded-3xl bg-neutral-900 border border-neutral-800 flex items-center justify-center shadow-lg">
 			{stream && !participant.cameraOff ? (
-				<video ref={videoRef} autoPlay playsInline className="h-full w-full object-cover" />
+				<video ref={videoRef} autoPlay muted={muteOriginalAudio} playsInline className="h-full w-full object-cover" />
 			) : (
 				<div className="flex flex-col items-center gap-2 text-neutral-400">
 					<div className="flex h-16 w-16 items-center justify-center rounded-full bg-neutral-800 text-xl font-bold text-white">
@@ -117,8 +125,9 @@ export default function MeetRoomPage() {
 	const [screenSharing, setScreenSharing] = useState(false);
 	const [handRaised, setHandRaised] = useState(false);
 	const [mediaNotice, setMediaNotice] = useState<string | null>(null);
+	const [audioBlockedNotice, setAudioBlockedNotice] = useState(false);
 	const [copied, setCopied] = useState(false);
-	const [sideTab, setSideTab] = useState<"transcript" | "chat">("transcript");
+	const [sideTab, setSideTab] = useState<"transcript" | "chat">("chat");
 	const [chatInput, setChatInput] = useState("");
 	const [manualSpeakInput, setManualSpeakInput] = useState("");
 
@@ -135,6 +144,9 @@ export default function MeetRoomPage() {
 	const handledSignalsRef = useRef<Set<string>>(new Set());
 	const translatedCacheRef = useRef<Map<string, string>>(new Map());
 	const spokenCaptionIdsRef = useRef<Set<string>>(new Set());
+	const joinedAtRef = useRef<number>(Date.now());
+	const audioQueueRef = useRef<Array<{ text: string; lang: string }>>([]);
+	const audioPlayingRef = useRef<boolean>(false);
 
 	// Check room & admission status (supports both signed-in users and external guests)
 	useEffect(() => {
@@ -348,6 +360,48 @@ export default function MeetRoomPage() {
 		[sendSignal],
 	);
 
+	const playNextAudio = useCallback(async () => {
+		if (audioPlayingRef.current || audioQueueRef.current.length === 0) return;
+		audioPlayingRef.current = true;
+		const next = audioQueueRef.current.shift()!;
+
+		try {
+			const ttsSrc = `/api/meet/tts?text=${encodeURIComponent(next.text)}&lang=${encodeURIComponent(next.lang)}`;
+			const audio = new Audio(ttsSrc);
+			await new Promise<void>((resolve, reject) => {
+				audio.onended = () => resolve();
+				audio.onerror = () => reject(new Error("audio error"));
+				void audio.play().catch((err) => {
+					if (err instanceof DOMException && err.name === "NotAllowedError") {
+						setAudioBlockedNotice(true);
+					}
+					reject(err);
+				});
+			});
+			setAudioBlockedNotice(false);
+		} catch {
+			// Fallback to browser SpeechSynthesis if server TTS fails
+			if (typeof window !== "undefined" && "speechSynthesis" in window) {
+				const locale = getSpeechLocale(next.lang);
+				const base = next.lang.toLowerCase().split("-")[0];
+				const voices = window.speechSynthesis.getVoices();
+				const matchedVoice =
+					voices.find((v) => v.lang.toLowerCase() === locale.toLowerCase()) ||
+					voices.find((v) => v.lang.toLowerCase().startsWith(base));
+				const utter = new SpeechSynthesisUtterance(next.text);
+				utter.lang = matchedVoice?.lang || locale;
+				if (matchedVoice) utter.voice = matchedVoice;
+				utter.rate = 1.05;
+				window.speechSynthesis.speak(utter);
+			}
+		} finally {
+			audioPlayingRef.current = false;
+			if (audioQueueRef.current.length > 0) {
+				void playNextAudio();
+			}
+		}
+	}, []);
+
 	const syncTranslations = useCallback(
 		async (incoming: CaptionItem[]) => {
 			const updated = await Promise.all(
@@ -378,25 +432,22 @@ export default function MeetRoomPage() {
 
 			setCaptions(updated);
 
-			if (ttsEnabled && typeof window !== "undefined" && "speechSynthesis" in window && updated.length > 0) {
-				const latest = updated[updated.length - 1];
-				if (latest.peerId !== peerId && !spokenCaptionIdsRef.current.has(latest.id) && latest.translatedText) {
-					spokenCaptionIdsRef.current.add(latest.id);
-					const locale = getSpeechLocale(targetLang);
-					const base = targetLang.toLowerCase().split("-")[0];
-					const voices = window.speechSynthesis.getVoices();
-					const matchedVoice =
-						voices.find((v) => v.lang.toLowerCase() === locale.toLowerCase()) ||
-						voices.find((v) => v.lang.toLowerCase().startsWith(base));
-					const utter = new SpeechSynthesisUtterance(latest.translatedText);
-					utter.lang = matchedVoice?.lang || locale;
-					if (matchedVoice) utter.voice = matchedVoice;
-					utter.rate = 1.05;
-					window.speechSynthesis.speak(utter);
+			if (ttsEnabled) {
+				for (const item of updated) {
+					if (
+						item.peerId !== peerId &&
+						item.timestamp >= joinedAtRef.current - 3000 &&
+						!spokenCaptionIdsRef.current.has(item.id) &&
+						item.translatedText
+					) {
+						spokenCaptionIdsRef.current.add(item.id);
+						audioQueueRef.current.push({ text: item.translatedText, lang: targetLang });
+					}
 				}
+				void playNextAudio();
 			}
 		},
-		[targetLang, ttsEnabled, peerId],
+		[targetLang, ttsEnabled, peerId, playNextAudio],
 	);
 
 	// Heartbeat & WebRTC signaling loop once admitted
@@ -907,6 +958,23 @@ export default function MeetRoomPage() {
 				</div>
 			)}
 
+			{audioBlockedNotice && (
+				<div className="bg-blue-950/80 border-b border-blue-700/60 px-4 py-2 flex items-center justify-center gap-3 text-xs text-blue-100">
+					<span>Browser paused translated voice playback. Click to enable live voice audio:</span>
+					<Button
+						type="button"
+						size="sm"
+						onClick={() => {
+							setAudioBlockedNotice(false);
+							void playNextAudio();
+						}}
+						className="h-7 rounded-full bg-blue-600 hover:bg-blue-500 text-xs text-white px-4"
+					>
+						Enable Translated Voice
+					</Button>
+				</div>
+			)}
+
 			{/* Stage + Side Panel */}
 			<div className="flex min-h-0 flex-1 flex-col lg:flex-row">
 				{/* Video Stage */}
@@ -936,7 +1004,12 @@ export default function MeetRoomPage() {
 						</div>
 
 						{remotePeers.map((p) => (
-							<RemoteVideoTile key={p.peerId} stream={remoteStreams[p.peerId]} participant={p} />
+							<RemoteVideoTile
+								key={p.peerId}
+								stream={remoteStreams[p.peerId]}
+								participant={p}
+								muteOriginalAudio={ttsEnabled}
+							/>
 						))}
 					</div>
 
