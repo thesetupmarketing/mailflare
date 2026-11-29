@@ -388,6 +388,11 @@ export default function MailboxesPage() {
 											<span className="block truncate text-sm font-semibold text-neutral-900">
 												{getMailboxName(mailboxWithHostname)}
 											</span>
+											{mailbox.type === "personal" && mailbox.isPrimary === false && (
+												<span className="rounded-full bg-neutral-100 px-2 py-0.5 text-[11px] font-medium text-neutral-600">
+													Extra Mailbox
+												</span>
+											)}
 										</span>
 										<span className="block truncate no-font-mono text-sm text-neutral-500">
 											{getMailboxAddress(mailboxWithHostname)}

@@ -43,20 +43,24 @@ export async function GET(request: Request) {
 				disabled: mailboxes.disabled,
 				createdAt: mailboxes.createdAt,
 				hostname: domains.hostname,
+				ownerEmail: users.email,
 				ownerLastSignInAt: users.lastSignInAt,
 			})
 			.from(mailboxes)
 			.innerJoin(domains, eq(mailboxes.domainId, domains.id))
 			.leftJoin(users, eq(mailboxes.userId, users.id))
 			.where(orgUserIds ? inArray(mailboxes.userId, orgUserIds) : undefined);
-		rows = adminRows.map((row) => ({
-			...row,
-			hasAvatar: !!row.avatarKey,
-			status: row.disabled ? ("disabled" as const) : ("active" as const),
-			lastSignInAt: row.type === "shared" ? null : row.ownerLastSignInAt ?? null,
-			permission: "full_access" as const,
-			isPrimary: `${row.localPart}@${row.hostname}` === user.email,
-		}));
+		rows = adminRows.map((row) => {
+			const { ownerEmail, ...rest } = row;
+			return {
+				...rest,
+				hasAvatar: !!row.avatarKey,
+				status: row.disabled ? ("disabled" as const) : ("active" as const),
+				lastSignInAt: row.type === "shared" ? null : row.ownerLastSignInAt ?? null,
+				permission: "full_access" as const,
+				isPrimary: `${row.localPart}@${row.hostname}` === (ownerEmail ?? user.email),
+			};
+		});
 	}
 	const entitlements = await getLicenseEntitlements(env);
 	return NextResponse.json({

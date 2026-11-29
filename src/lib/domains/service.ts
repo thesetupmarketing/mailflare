@@ -1,6 +1,6 @@
 import { eq, and, ne, inArray, or } from "drizzle-orm";
 import { getDb } from "@/db";
-import { domains, mailboxes } from "@/db/schema";
+import { domains, mailboxes, users } from "@/db/schema";
 import { ensureMailboxDomainRouting } from "@/lib/mailboxes/domain-addresses";
 import { newId } from "@/lib/ids";
 import {
@@ -287,6 +287,49 @@ export async function removeDomainForUser(
 			await deleteSendingSubdomain(env, domain.zoneId, domain.sendingSubdomainTag);
 		} catch (err) {
 			console.warn("deleteSendingSubdomain", err);
+		}
+	}
+
+	// If another domain exists for this owner, migrate mailboxes & user emails to it before deleting the old domain.
+	const [replacementDomain] = await db
+		.select()
+		.from(domains)
+		.where(and(eq(domains.userId, domain.userId), ne(domains.id, domainId)))
+		.limit(1);
+
+	if (replacementDomain) {
+		const [oldMailboxes, targetMailboxes] = await Promise.all([
+			db.select().from(mailboxes).where(eq(mailboxes.domainId, domainId)),
+			db.select({ localPart: mailboxes.localPart }).from(mailboxes).where(eq(mailboxes.domainId, replacementDomain.id)),
+		]);
+		const takenLocalParts = new Set(targetMailboxes.map((m) => m.localPart.toLowerCase()));
+		for (const mbx of oldMailboxes) {
+			if (takenLocalParts.has(mbx.localPart.toLowerCase())) continue;
+			await db.update(mailboxes).set({ domainId: replacementDomain.id }).where(eq(mailboxes.id, mbx.id));
+			takenLocalParts.add(mbx.localPart.toLowerCase());
+			try {
+				await ensureMailboxDomainRouting(env, db, {
+					id: mbx.id,
+					domainId: replacementDomain.id,
+					localPart: mbx.localPart,
+					useAllDomains: mbx.useAllDomains,
+				});
+			} catch {
+				// Routing sync failure must not block domain migration.
+			}
+		}
+
+		const oldSuffix = `@${domain.hostname.toLowerCase()}`;
+		const orgUsers = await db.select({ id: users.id, email: users.email, createdByUserId: users.createdByUserId }).from(users);
+		for (const u of orgUsers) {
+			if (u.id !== domain.userId && u.createdByUserId !== domain.userId) continue;
+			if (!u.email.toLowerCase().endsWith(oldSuffix)) continue;
+			const local = u.email.slice(0, u.email.length - oldSuffix.length);
+			const nextEmail = `${local}@${replacementDomain.hostname}`;
+			const [conflict] = await db.select({ id: users.id }).from(users).where(eq(users.email, nextEmail)).limit(1);
+			if (!conflict) {
+				await db.update(users).set({ email: nextEmail }).where(eq(users.id, u.id));
+			}
 		}
 	}
 
