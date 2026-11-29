@@ -110,9 +110,12 @@ export default function DomainDnsDetails({
 						{(["mx", "spf", "dmarc"] as DnsAuthRecord[]).map(auditRow)}
 					</ul>
 					{byHand && (
-						<p className="mt-3 text-xs text-neutral-500">
-							{t("domains.manualDnsNote")}
-						</p>
+						<div className="mt-3 rounded-2xl border border-blue-200/70 bg-blue-50/70 p-4 text-xs text-blue-950 space-y-1.5">
+							<p className="font-semibold">How to connect {domain.hostname} (External DNS):</p>
+							<p>1. Open DNS Management at your domain registrar (GoDaddy, Namecheap, Hostinger, Porkbun, Vercel, or Cloudflare).</p>
+							<p>2. Add each DNS record listed below (Type, Host/Name, and Value).</p>
+							<p>3. Wait 1–5 minutes for DNS propagation, then click <strong>Recheck DNS</strong> above.</p>
+						</div>
 					)}
 					{manualRecords.length > 0 && (
 						<ul className="mt-2 space-y-1 text-xs text-neutral-600">

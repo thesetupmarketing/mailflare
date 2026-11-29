@@ -34,7 +34,7 @@ export async function PUT(request: Request, { params }: Params) {
 	const user = await requireUser(env, request);
 	if (!canManageDomains(user)) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 	if (!hasValidSessionMutationOrigin(request)) return NextResponse.json({ error: "Invalid origin" }, { status: 403 });
-	let domain = await getDomainForUser(env, user.id, id);
+	let domain = await getDomainForUser(env, user.id, id, user.isPrimaryAdmin);
 	if (!domain) return NextResponse.json({ error: "Not found" }, { status: 404 });
 	const parsed = schema.safeParse(await request.json().catch(() => null));
 	if (!parsed.success) return NextResponse.json({ error: "Unknown sending provider" }, { status: 400 });
@@ -63,7 +63,7 @@ export async function PUT(request: Request, { params }: Params) {
 			warning = error instanceof Error ? error.message : "Could not enable Cloudflare sending";
 		}
 	}
-	const updated = await getDomainForUser(env, user.id, id);
+	const updated = await getDomainForUser(env, user.id, id, user.isPrimaryAdmin);
 	return NextResponse.json({ domain: updated, warning }, { headers: { "Cache-Control": "no-store" } });
 }
 
@@ -72,7 +72,7 @@ export async function GET(request: Request, { params }: Params) {
 	const { id } = await params;
 	const env = getEnv();
 	const user = await requireUser(env, request);
-	const domain = await getDomainForUser(env, user.id, id);
+	const domain = await getDomainForUser(env, user.id, id, user.isPrimaryAdmin);
 	if (!domain) return NextResponse.json({ error: "Not found" }, { status: 404 });
 	const [cloudflare, resendStatus, ses] = await Promise.all([
 		findCloudflareSending(env, domain),

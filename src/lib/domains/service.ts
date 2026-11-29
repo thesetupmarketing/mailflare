@@ -249,11 +249,7 @@ export async function removeDomainForUser(
 	isPrimaryAdmin = false,
 ): Promise<ForceCleanup> {
 	const db = getDb(env);
-	const [domain] = await db
-		.select()
-		.from(domains)
-		.where(isPrimaryAdmin ? eq(domains.id, domainId) : and(eq(domains.id, domainId), eq(domains.userId, userId)))
-		.limit(1);
+	const domain = await getDomainForUser(env, userId, domainId, isPrimaryAdmin);
 	if (!domain) throw new Error("Domain not found");
 	let cleanup: ForceCleanup = { leftovers: [], cachedUntil: null };
 	if (force) {
