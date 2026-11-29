@@ -35,8 +35,11 @@ export type DomainDnsView = {
 	sendingSubdomain?: { name: string; tag: string };
 };
 
-export async function listUserDomains(env: CloudflareEnv, userIds: string | string[]) {
+export async function listUserDomains(env: CloudflareEnv, userIds: string | string[] | "all") {
 	const db = getDb(env);
+	if (userIds === "all") {
+		return db.select().from(domains);
+	}
 	const ids = Array.isArray(userIds) ? userIds : [userIds];
 	return db.select().from(domains).where(ids.length === 1 ? eq(domains.userId, ids[0]) : inArray(domains.userId, ids));
 }
@@ -212,12 +215,13 @@ export async function removeDomainForUser(
 	userId: string,
 	domainId: string,
 	force?: { confirm: unknown },
+	isPrimaryAdmin = false,
 ): Promise<ForceCleanup> {
 	const db = getDb(env);
 	const [domain] = await db
 		.select()
 		.from(domains)
-		.where(and(eq(domains.id, domainId), eq(domains.userId, userId)))
+		.where(isPrimaryAdmin ? eq(domains.id, domainId) : and(eq(domains.id, domainId), eq(domains.userId, userId)))
 		.limit(1);
 	if (!domain) throw new Error("Domain not found");
 	let cleanup: ForceCleanup = { leftovers: [], cachedUntil: null };
@@ -263,12 +267,12 @@ export async function removeDomainForUser(
 	return cleanup;
 }
 
-export async function getDomainForUser(env: CloudflareEnv, userId: string, domainId: string) {
+export async function getDomainForUser(env: CloudflareEnv, userId: string, domainId: string, isPrimaryAdmin = false) {
 	const db = getDb(env);
 	const [domain] = await db
 		.select()
 		.from(domains)
-		.where(and(eq(domains.id, domainId), eq(domains.userId, userId)))
+		.where(isPrimaryAdmin ? eq(domains.id, domainId) : and(eq(domains.id, domainId), eq(domains.userId, userId)))
 		.limit(1);
 	return domain ?? null;
 }

@@ -16,7 +16,7 @@ export async function GET(request: Request, { params }: Params) {
 	const { id } = await params;
 	const env = getEnv();
 	const user = await requireUser(env, request);
-	const domain = await getDomainForUser(env, user.id, id);
+	const domain = await getDomainForUser(env, user.id, id, user.isPrimaryAdmin);
 	if (!domain) return NextResponse.json({ error: "Not found" }, { status: 404 });
 	return NextResponse.json({ domain });
 }
@@ -35,7 +35,7 @@ export async function PATCH(request: Request, { params }: Params) {
 	if (typeof body?.dnsSkipped !== "boolean") {
 		return NextResponse.json({ error: "dnsSkipped must be a boolean" }, { status: 400 });
 	}
-	const domain = await getDomainForUser(env, user.id, id);
+	const domain = await getDomainForUser(env, user.id, id, user.isPrimaryAdmin);
 	if (!domain) return NextResponse.json({ error: "Not found" }, { status: 404 });
 	if (body.verify === true) {
 		// Refresh the records the Domains page shows too; a failure there does not decide the warning.
@@ -59,7 +59,7 @@ export async function DELETE(request: Request, { params }: Params) {
 		// `{ force: true, confirm: "<host name>" }` skips the MTA-STS checks; the answer lists the DNS records left to remove by hand.
 		const body = (await request.json().catch(() => null)) as { force?: unknown; confirm?: unknown } | null;
 		const force = body?.force === true ? { confirm: body.confirm } : undefined;
-		const result = await removeDomainForUser(env, user.id, id, force);
+		const result = await removeDomainForUser(env, user.id, id, force, user.isPrimaryAdmin);
 		return NextResponse.json(force ? { ok: true, ...result } : { ok: true });
 	} catch (err) {
 		const blocked = await mtaStsBlockedResponse(err);

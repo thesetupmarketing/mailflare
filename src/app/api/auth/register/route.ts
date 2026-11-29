@@ -23,9 +23,8 @@ import { ensureBookingUsername } from "@/lib/booking/username";
 export async function POST(request: Request) {
 	const env = getEnv();
 	const db = getDb(env);
-	if (await hasAdminAccount(env)) {
-		return NextResponse.json({ error: "Registration is closed after the first account is created" }, { status: 403 });
-	}
+	const hasAdmin = await hasAdminAccount(env);
+	const isFirstAccount = !hasAdmin;
 
 	let body: unknown;
 	try {
@@ -64,7 +63,10 @@ export async function POST(request: Request) {
 		passwordHash: usePasskey ? PASSWORDLESS_PASSWORD_HASH : hashPassword(password!),
 		name,
 		role: "admin",
-		isPrimaryAdmin: true,
+		isPrimaryAdmin: isFirstAccount,
+		canManageMailboxes: true,
+		canManageDomains: true,
+		canManageUsers: true,
 	});
 
 	// Create the setup grant before touching DNS. If it cannot be written, the

@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray } from "drizzle-orm";
+import { and, desc, eq, inArray, or } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import type { getDb } from "@/db";
 import { domains, mailboxes, users } from "@/db/schema";
@@ -9,8 +9,8 @@ import { getEnv } from "@/lib/cloudflare";
 
 type Db = ReturnType<typeof getDb>;
 
-export function listAccountsForAdmin(db: Db) {
-	return db
+export function listAccountsForAdmin(db: Db, actor?: { id: string; isPrimaryAdmin?: boolean }) {
+	const query = db
 		.select({
 			id: users.id,
 			email: users.email,
@@ -28,9 +28,17 @@ export function listAccountsForAdmin(db: Db) {
 			createdAt: users.createdAt,
 			lastSignInAt: users.lastSignInAt,
 			deletedAt: users.deletedAt,
+			createdByUserId: users.createdByUserId,
 		})
-		.from(users)
-		.orderBy(desc(users.createdAt));
+		.from(users);
+
+	if (actor && !actor.isPrimaryAdmin) {
+		return query
+			.where(or(eq(users.id, actor.id), eq(users.createdByUserId, actor.id)))
+			.orderBy(desc(users.createdAt));
+	}
+
+	return query.orderBy(desc(users.createdAt));
 }
 
 type DomainAdminActor = {

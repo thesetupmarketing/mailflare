@@ -13,7 +13,7 @@ export async function GET(request: Request) {
 	const access = await requireTeamAdmin(request);
 	if (access.error) return access.error;
 	const includeContacts = canManageUsers(access.user!);
-	const rows = await listAccountsForAdmin(getDb(access.env));
+	const rows = await listAccountsForAdmin(getDb(access.env), access.user!);
 	const [{ accountSeatLimit }, seatsUsed] = await Promise.all([getLicenseEntitlements(access.env), countUsedAccountSeats(access.env)]);
 	return NextResponse.json({
 		accounts: rows.map((row) => (includeContacts ? accountListItemFromUser(row) : withoutAccountContacts(accountListItemFromUser(row)))),

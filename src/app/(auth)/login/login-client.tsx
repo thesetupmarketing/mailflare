@@ -324,6 +324,12 @@ export function LoginClient({ adding = false }: { adding?: boolean }) {
           <KeyRound className="h-4 w-4" />
           {t("passkey.signIn")}
         </Button>
+        <div className="pt-2 text-center text-xs text-neutral-500">
+          Want to set up business email for your company?{" "}
+          <Link href="/register" className="font-semibold text-blue-600 hover:underline">
+            Register your domain
+          </Link>
+        </div>
         <details className="text-center">
           <summary className="cursor-pointer list-none text-xs font-medium text-neutral-500 underline decoration-neutral-300 underline-offset-2 hover:text-neutral-800 [&::-webkit-details-marker]:hidden">
             {t("passkey.cantUse")}

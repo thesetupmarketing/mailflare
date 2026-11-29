@@ -40,7 +40,10 @@ export function isZoneApex(hostname: string, zoneName: string): boolean {
  * Owners whose domains a user sees. A mailbox manager sees the creator's domains,
  * but domains they added themselves are recorded under their own id, so both count.
  */
-export function domainListOwnerIds(user: { id: string; canManageMailboxes: boolean; createdByUserId: string | null }): string[] {
+export function domainListOwnerIds(user: { id: string; canManageMailboxes: boolean; createdByUserId: string | null; isPrimaryAdmin?: boolean }): string[] | "all" {
+	if (user.isPrimaryAdmin) {
+		return "all";
+	}
 	return user.canManageMailboxes && user.createdByUserId && user.createdByUserId !== user.id
 		? [user.id, user.createdByUserId]
 		: [user.id];

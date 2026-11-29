@@ -55,7 +55,7 @@ export async function POST(request: Request) {
 		const [owner] = await db
 			.select({ id: users.id })
 			.from(users)
-			.where(and(eq(users.id, ownerUserId), eq(users.createdByUserId, user.id)))
+			.where(user.isPrimaryAdmin ? eq(users.id, ownerUserId) : and(eq(users.id, ownerUserId), eq(users.createdByUserId, user.id)))
 			.limit(1);
 		if (!owner) return NextResponse.json({ error: "Account not found" }, { status: 404 });
 	}
@@ -65,6 +65,7 @@ export async function POST(request: Request) {
 		.where(eq(domains.id, parsed.data.domainId))
 		.limit(1);
 	const canUseDomain = domain && (
+		user.isPrimaryAdmin ||
 		domain.userId === user.id ||
 		(user.canManageMailboxes && !!user.createdByUserId && domain.userId === user.createdByUserId)
 	);
