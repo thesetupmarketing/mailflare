@@ -1,8 +1,17 @@
+import { and, eq, like } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { getDb } from "@/db";
+import { appSettings } from "@/db/schema";
 import { getCurrentUser } from "@/lib/auth/cookies";
 import { getEnv } from "@/lib/cloudflare";
-import { readMeetRoom, writeMeetRoom, type MeetRoomState } from "../rooms/route";
+import {
+	readMeetRoom,
+	writeMeetRoom,
+	type MeetParticipant,
+	type MeetRoomState,
+	type MeetSignalPacket,
+} from "../rooms/route";
 
 const signalSchema = z.object({
 	roomId: z.string().min(3).max(64),
@@ -20,6 +29,69 @@ const signalSchema = z.object({
 	payload: z.unknown().optional(),
 	text: z.string().max(2000).optional(),
 });
+
+async function upsertPeer(env: CloudflareEnv, roomId: string, participant: MeetParticipant) {
+	const key = `meet-peer:${roomId}:${participant.peerId}`;
+	const data = JSON.stringify(participant);
+	await getDb(env)
+		.insert(appSettings)
+		.values({ id: key, awsConfig: data, updatedAt: new Date() })
+		.onConflictDoUpdate({
+			target: appSettings.id,
+			set: { awsConfig: data, updatedAt: new Date() },
+		});
+}
+
+async function listActivePeers(env: CloudflareEnv, roomId: string): Promise<MeetParticipant[]> {
+	const rows = await getDb(env)
+		.select({ id: appSettings.id, data: appSettings.awsConfig })
+		.from(appSettings)
+		.where(like(appSettings.id, `meet-peer:${roomId}:%`));
+	const now = Date.now();
+	const active: MeetParticipant[] = [];
+	for (const row of rows) {
+		if (!row.data) continue;
+		try {
+			const p = JSON.parse(row.data) as MeetParticipant;
+			if (now - p.lastSeen < 35_000) active.push(p);
+		} catch {
+			// Ignore malformed row
+		}
+	}
+	return active;
+}
+
+async function appendSignalForPeer(env: CloudflareEnv, roomId: string, packet: MeetSignalPacket) {
+	const key = `meet-sig:${roomId}:${packet.toPeerId}:${packet.id}`;
+	await getDb(env)
+		.insert(appSettings)
+		.values({ id: key, awsConfig: JSON.stringify(packet), updatedAt: new Date() })
+		.onConflictDoNothing({ target: appSettings.id });
+}
+
+async function listSignalsForPeer(env: CloudflareEnv, roomId: string, peerId: string): Promise<MeetSignalPacket[]> {
+	const db = getDb(env);
+	const rows = await db
+		.select({ id: appSettings.id, data: appSettings.awsConfig })
+		.from(appSettings)
+		.where(like(appSettings.id, `meet-sig:${roomId}:${peerId}:%`));
+	const now = Date.now();
+	const valid: MeetSignalPacket[] = [];
+	for (const row of rows) {
+		if (!row.data) continue;
+		try {
+			const sig = JSON.parse(row.data) as MeetSignalPacket;
+			if (now - sig.timestamp < 45_000) {
+				valid.push(sig);
+			} else {
+				await db.delete(appSettings).where(eq(appSettings.id, row.id)).catch(() => undefined);
+			}
+		} catch {
+			// Ignore malformed row
+		}
+	}
+	return valid.sort((a, b) => a.timestamp - b.timestamp);
+}
 
 export async function POST(request: Request) {
 	const env = getEnv();
@@ -51,11 +123,10 @@ export async function POST(request: Request) {
 			chat: [],
 			signals: [],
 		} satisfies MeetRoomState;
+		await writeMeetRoom(env, room);
 	}
 
 	const now = Date.now();
-	room.participants = room.participants.filter((p) => now - p.lastSeen < 25_000);
-	room.signals = room.signals.filter((s) => now - s.timestamp < 30_000);
 	room.waitingGuests = (room.waitingGuests ?? []).filter((g) => now - g.requestedAt < 120_000);
 	room.admittedGuestIds = room.admittedGuestIds ?? [];
 	room.deniedGuestIds = room.deniedGuestIds ?? [];
@@ -106,7 +177,6 @@ export async function POST(request: Request) {
 		return NextResponse.json({ ok: true, waitingGuests: room.waitingGuests });
 	}
 
-	// Verify either signed-in user or admitted guest
 	if (!user && !room.admittedGuestIds.includes(guestId)) {
 		return NextResponse.json({ error: "Waiting for host admission" }, { status: 403 });
 	}
@@ -114,10 +184,9 @@ export async function POST(request: Request) {
 	const displayName = data.name?.trim() || user?.name || user?.email || "Guest";
 
 	if (data.action === "leave") {
-		room.participants = room.participants.filter((p) => p.peerId !== data.peerId);
+		await getDb(env).delete(appSettings).where(and(eq(appSettings.id, `meet-peer:${roomId}:${data.peerId}`))).catch(() => undefined);
 	} else if (data.action === "join" || data.action === "heartbeat") {
-		const idx = room.participants.findIndex((p) => p.peerId === data.peerId);
-		const participant = {
+		await upsertPeer(env, roomId, {
 			peerId: data.peerId,
 			userId: user?.id ?? guestId,
 			name: displayName,
@@ -128,11 +197,9 @@ export async function POST(request: Request) {
 			handRaised: !!data.handRaised,
 			spokenLang: data.spokenLang || "en",
 			lastSeen: now,
-		};
-		if (idx >= 0) room.participants[idx] = participant;
-		else room.participants.push(participant);
+		});
 	} else if (data.action === "signal" && data.toPeerId && data.signalType) {
-		room.signals.push({
+		await appendSignalForPeer(env, roomId, {
 			id: crypto.randomUUID(),
 			fromPeerId: data.peerId,
 			toPeerId: data.toPeerId,
@@ -140,7 +207,6 @@ export async function POST(request: Request) {
 			payload: data.payload,
 			timestamp: now,
 		});
-		if (room.signals.length > 200) room.signals = room.signals.slice(-200);
 	} else if (data.action === "caption" && data.text?.trim()) {
 		room.captions.push({
 			id: crypto.randomUUID(),
@@ -151,6 +217,7 @@ export async function POST(request: Request) {
 			timestamp: now,
 		});
 		if (room.captions.length > 60) room.captions = room.captions.slice(-60);
+		await writeMeetRoom(env, room);
 	} else if (data.action === "chat" && data.text?.trim()) {
 		room.chat.push({
 			id: crypto.randomUUID(),
@@ -159,16 +226,19 @@ export async function POST(request: Request) {
 			timestamp: now,
 		});
 		if (room.chat.length > 100) room.chat = room.chat.slice(-100);
+		await writeMeetRoom(env, room);
 	}
 
-	await writeMeetRoom(env, room);
+	const [participants, signals] = await Promise.all([
+		listActivePeers(env, roomId),
+		listSignalsForPeer(env, roomId, data.peerId),
+	]);
 
-	const mySignals = room.signals.filter((s) => s.toPeerId === data.peerId);
 	return NextResponse.json({
-		participants: room.participants,
+		participants,
 		waitingGuests: isHost || user?.role === "admin" ? room.waitingGuests : [],
 		captions: room.captions.slice(-30),
 		chat: room.chat.slice(-50),
-		signals: mySignals,
+		signals,
 	});
 }

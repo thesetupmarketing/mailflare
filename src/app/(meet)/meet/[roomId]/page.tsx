@@ -67,16 +67,25 @@ function RemoteVideoTile({
 }) {
 	const videoRef = useRef<HTMLVideoElement | null>(null);
 	useEffect(() => {
-		if (videoRef.current && stream) {
-			videoRef.current.srcObject = stream;
+		const el = videoRef.current;
+		if (el && stream) {
+			el.srcObject = stream;
+			void el.play().catch(() => undefined);
 		}
-	}, [stream]);
+	}, [stream, participant.cameraOff]);
+
+	const showVideo = !!stream && !participant.cameraOff;
 
 	return (
 		<div className="relative aspect-video overflow-hidden rounded-3xl bg-neutral-900 border border-neutral-800 flex items-center justify-center shadow-lg">
-			{stream && !participant.cameraOff ? (
-				<video ref={videoRef} autoPlay muted={muteOriginalAudio} playsInline className="h-full w-full object-cover" />
-			) : (
+			<video
+				ref={videoRef}
+				autoPlay
+				muted={muteOriginalAudio}
+				playsInline
+				className={showVideo ? "h-full w-full object-cover" : "hidden"}
+			/>
+			{!showVideo && (
 				<div className="flex flex-col items-center gap-2 text-neutral-400">
 					<div className="flex h-16 w-16 items-center justify-center rounded-full bg-neutral-800 text-xl font-bold text-white">
 						{participant.name.charAt(0).toUpperCase()}
@@ -235,7 +244,13 @@ export default function MeetRoomPage() {
 
 			if (wantCam) {
 				try {
-					const vStream = await navigator.mediaDevices.getUserMedia({ video: true });
+					const vStream = await navigator.mediaDevices.getUserMedia({
+						video: {
+							width: { ideal: 480, max: 854 },
+							height: { ideal: 270, max: 480 },
+							frameRate: { ideal: 15, max: 20 },
+						},
+					});
 					if (cancelled) {
 						vStream.getTracks().forEach((t) => t.stop());
 						return;
@@ -249,7 +264,13 @@ export default function MeetRoomPage() {
 
 			if (wantMic) {
 				try {
-					const aStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+					const aStream = await navigator.mediaDevices.getUserMedia({
+						audio: {
+							echoCancellation: true,
+							noiseSuppression: true,
+							autoGainControl: true,
+						},
+					});
 					if (cancelled) {
 						aStream.getTracks().forEach((t) => t.stop());
 						return;
@@ -277,6 +298,8 @@ export default function MeetRoomPage() {
 			} else {
 				setMediaNotice(null);
 			}
+			// Attach newly acquired tracks to any peer connections already created
+			void renegotiateAllPeers();
 		}
 		void initMedia();
 		return () => {
@@ -297,9 +320,27 @@ export default function MeetRoomPage() {
 
 	const displayName = currentUser?.name || currentUser?.email || guestName.trim() || "Guest";
 
+	const latestStateRef = useRef({
+		displayName,
+		muted,
+		cameraOff,
+		screenSharing,
+		handRaised,
+		spokenLang,
+	});
+	latestStateRef.current = {
+		displayName,
+		muted,
+		cameraOff,
+		screenSharing,
+		handRaised,
+		spokenLang,
+	};
+
 	const sendSignal = useCallback(
 		async (body: Record<string, unknown>) => {
 			try {
+				const st = latestStateRef.current;
 				const res = await authFetch("/api/meet/signal", {
 					method: "POST",
 					headers: { "Content-Type": "application/json" },
@@ -308,12 +349,12 @@ export default function MeetRoomPage() {
 						roomId,
 						peerId,
 						guestId: peerId,
-						name: displayName,
-						muted,
-						cameraOff,
-						screenSharing,
-						handRaised,
-						spokenLang,
+						name: st.displayName,
+						muted: st.muted,
+						cameraOff: st.cameraOff,
+						screenSharing: st.screenSharing,
+						handRaised: st.handRaised,
+						spokenLang: st.spokenLang,
 						...body,
 					}),
 				});
@@ -329,8 +370,25 @@ export default function MeetRoomPage() {
 				return null;
 			}
 		},
-		[roomId, peerId, displayName, muted, cameraOff, screenSharing, handRaised, spokenLang],
+		[roomId, peerId],
 	);
+
+	const applyLowBandwidthLimits = useCallback(async (pc: RTCPeerConnection) => {
+		for (const sender of pc.getSenders()) {
+			if (sender.track?.kind !== "video") continue;
+			try {
+				const params = sender.getParameters();
+				if (!params.encodings || params.encodings.length === 0) {
+					params.encodings = [{}];
+				}
+				params.encodings[0].maxBitrate = 250_000;
+				params.encodings[0].maxFramerate = 18;
+				await sender.setParameters(params);
+			} catch {
+				// Ignore browsers that restrict setParameters
+			}
+		}
+	}, []);
 
 	const getOrCreatePeerConnection = useCallback(
 		(remotePeerId: string) => {
@@ -338,12 +396,18 @@ export default function MeetRoomPage() {
 			if (existing) return existing;
 
 			const pc = new RTCPeerConnection({
-				iceServers: [{ urls: "stun:stun.l.google.com:19302" }],
+				iceServers: [
+					{ urls: "stun:stun.l.google.com:19302" },
+					{ urls: "stun:stun1.l.google.com:19302" },
+					{ urls: "stun:stun2.l.google.com:19302" },
+					{ urls: "stun:stun.cloudflare.com:3478" },
+				],
 			});
 			if (localStreamRef.current) {
 				localStreamRef.current.getTracks().forEach((track) => {
 					pc.addTrack(track, localStreamRef.current!);
 				});
+				void applyLowBandwidthLimits(pc);
 			}
 			pc.onicecandidate = (event) => {
 				if (event.candidate) {
@@ -355,17 +419,45 @@ export default function MeetRoomPage() {
 					});
 				}
 			};
-			pc.ontrack = (event) => {
-				const stream = event.streams[0];
-				if (stream) {
-					setRemoteStreams((prev) => ({ ...prev, [remotePeerId]: stream }));
+			pc.oniceconnectionstatechange = () => {
+				if (pc.iceConnectionState === "failed") {
+					pc.restartIce();
 				}
+			};
+			pc.ontrack = (event) => {
+				const stream = event.streams[0] ?? new MediaStream([event.track]);
+				setRemoteStreams((prev) => ({ ...prev, [remotePeerId]: stream }));
 			};
 			pcsRef.current.set(remotePeerId, pc);
 			return pc;
 		},
-		[sendSignal],
+		[sendSignal, applyLowBandwidthLimits],
 	);
+
+	const renegotiateAllPeers = useCallback(async () => {
+		const stream = localStreamRef.current;
+		if (!stream) return;
+		for (const [remotePeerId, pc] of pcsRef.current.entries()) {
+			let added = false;
+			for (const track of stream.getTracks()) {
+				const alreadySending = pc.getSenders().some((s) => s.track?.id === track.id || s.track?.kind === track.kind);
+				if (!alreadySending) {
+					pc.addTrack(track, stream);
+					added = true;
+				}
+			}
+			if (added) {
+				await applyLowBandwidthLimits(pc);
+				try {
+					const offer = await pc.createOffer();
+					await pc.setLocalDescription(offer);
+					await sendSignal({ action: "signal", toPeerId: remotePeerId, signalType: "offer", payload: offer });
+				} catch {
+					// Ignore transient renegotiation failure
+				}
+			}
+		}
+	}, [applyLowBandwidthLimits, sendSignal]);
 
 	const playNextAudio = useCallback(async () => {
 		if (audioPlayingRef.current || audioQueueRef.current.length === 0) return;
@@ -457,7 +549,10 @@ export default function MeetRoomPage() {
 		[targetLang, ttsEnabled, peerId, playNextAudio],
 	);
 
-	// Heartbeat & WebRTC signaling loop once admitted
+	const syncTranslationsRef = useRef(syncTranslations);
+	syncTranslationsRef.current = syncTranslations;
+
+	// Heartbeat & WebRTC signaling loop once admitted (stable dependencies so state toggles never disconnect!)
 	useEffect(() => {
 		if (!admitted) return;
 		let active = true;
@@ -471,7 +566,7 @@ export default function MeetRoomPage() {
 			if (data.waitingGuests) setWaitingGuests(data.waitingGuests);
 			setChat(data.chat ?? []);
 			if (data.captions) {
-				void syncTranslations(data.captions);
+				void syncTranslationsRef.current(data.captions);
 			}
 
 			for (const sig of data.signals ?? []) {
@@ -480,12 +575,18 @@ export default function MeetRoomPage() {
 				const pc = getOrCreatePeerConnection(sig.fromPeerId);
 				try {
 					if (sig.type === "offer") {
+						if (pc.signalingState !== "stable") {
+							if (peerId < sig.fromPeerId) continue;
+							await pc.setLocalDescription({ type: "rollback" });
+						}
 						await pc.setRemoteDescription(new RTCSessionDescription(sig.payload as RTCSessionDescriptionInit));
 						const answer = await pc.createAnswer();
 						await pc.setLocalDescription(answer);
 						await sendSignal({ action: "signal", toPeerId: sig.fromPeerId, signalType: "answer", payload: answer });
 					} else if (sig.type === "answer") {
-						await pc.setRemoteDescription(new RTCSessionDescription(sig.payload as RTCSessionDescriptionInit));
+						if (pc.signalingState === "have-local-offer") {
+							await pc.setRemoteDescription(new RTCSessionDescription(sig.payload as RTCSessionDescriptionInit));
+						}
 					} else if (sig.type === "ice") {
 						await pc.addIceCandidate(new RTCIceCandidate(sig.payload as RTCIceCandidateInit));
 					}
@@ -516,7 +617,7 @@ export default function MeetRoomPage() {
 			clearInterval(timer);
 			void sendSignal({ action: "leave" });
 		};
-	}, [admitted, peerId, sendSignal, getOrCreatePeerConnection, syncTranslations]);
+	}, [admitted, peerId, sendSignal, getOrCreatePeerConnection]);
 
 	// Continuous Live Speech Recognition
 	useEffect(() => {
@@ -595,13 +696,15 @@ export default function MeetRoomPage() {
 			const audioTracks = localStreamRef.current?.getAudioTracks() ?? [];
 			if (audioTracks.length === 0) {
 				try {
-					const audioStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+					const audioStream = await navigator.mediaDevices.getUserMedia({
+						audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+					});
 					const track = audioStream.getAudioTracks()[0];
 					if (track) {
 						if (!localStreamRef.current) localStreamRef.current = new MediaStream();
 						localStreamRef.current.addTrack(track);
-						pcsRef.current.forEach((pc) => pc.addTrack(track, localStreamRef.current!));
 						setMediaNotice(null);
+						void renegotiateAllPeers();
 					}
 				} catch (err) {
 					const name = err instanceof DOMException ? err.name : "";
@@ -633,7 +736,13 @@ export default function MeetRoomPage() {
 			const videoTracks = localStreamRef.current?.getVideoTracks() ?? [];
 			if (videoTracks.length === 0 || videoTracks.every((t) => t.readyState === "ended")) {
 				try {
-					const camStream = await navigator.mediaDevices.getUserMedia({ video: true });
+					const camStream = await navigator.mediaDevices.getUserMedia({
+						video: {
+							width: { ideal: 480, max: 854 },
+							height: { ideal: 270, max: 480 },
+							frameRate: { ideal: 15, max: 20 },
+						},
+					});
 					const track = camStream.getVideoTracks()[0];
 					if (track) {
 						if (!localStreamRef.current) localStreamRef.current = new MediaStream();
@@ -641,12 +750,12 @@ export default function MeetRoomPage() {
 						pcsRef.current.forEach((pc) => {
 							const sender = pc.getSenders().find((s) => s.track?.kind === "video");
 							if (sender) void sender.replaceTrack(track);
-							else pc.addTrack(track, localStreamRef.current!);
 						});
 						if (localVideoRef.current) {
 							localVideoRef.current.srcObject = localStreamRef.current;
 						}
 						setMediaNotice(null);
+						void renegotiateAllPeers();
 					}
 				} catch (err) {
 					const name = err instanceof DOMException ? err.name : "";
