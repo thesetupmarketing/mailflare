@@ -224,6 +224,25 @@ export default function MeetRoomPage() {
 		return () => clearInterval(timer);
 	}, [waitingForHost, admitted, denied, roomId, peerId, guestName, spokenLang]);
 
+	// Unlock browser audio playback on first user interaction so live translated voice never gets blocked
+	useEffect(() => {
+		if (!admitted) return;
+		joinedAtRef.current = Date.now();
+		function unlockAudio() {
+			try {
+				const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+				if (AudioCtx) {
+					const ctx = new AudioCtx();
+					void ctx.resume().then(() => ctx.close()).catch(() => undefined);
+				}
+			} catch {
+				// Ignore unlock error
+			}
+		}
+		window.addEventListener("pointerdown", unlockAudio, { once: true });
+		return () => window.removeEventListener("pointerdown", unlockAudio);
+	}, [admitted]);
+
 	// Initialize local camera + microphone independently once admitted
 	useEffect(() => {
 		if (!admitted) return;
@@ -463,14 +482,26 @@ export default function MeetRoomPage() {
 		if (audioPlayingRef.current || audioQueueRef.current.length === 0) return;
 		audioPlayingRef.current = true;
 		const next = audioQueueRef.current.shift()!;
+		const spokenText = next.text.slice(0, 180);
 
 		try {
-			const ttsSrc = `/api/meet/tts?text=${encodeURIComponent(next.text)}&lang=${encodeURIComponent(next.lang)}`;
+			const ttsSrc = `/api/meet/tts?text=${encodeURIComponent(spokenText)}&lang=${encodeURIComponent(next.lang)}`;
 			const audio = new Audio(ttsSrc);
 			await new Promise<void>((resolve, reject) => {
-				audio.onended = () => resolve();
-				audio.onerror = () => reject(new Error("audio error"));
+				const safety = setTimeout(() => {
+					audio.pause();
+					resolve();
+				}, 5000);
+				audio.onended = () => {
+					clearTimeout(safety);
+					resolve();
+				};
+				audio.onerror = () => {
+					clearTimeout(safety);
+					reject(new Error("audio error"));
+				};
 				void audio.play().catch((err) => {
+					clearTimeout(safety);
 					if (err instanceof DOMException && err.name === "NotAllowedError") {
 						setAudioBlockedNotice(true);
 					}
@@ -487,7 +518,7 @@ export default function MeetRoomPage() {
 				const matchedVoice =
 					voices.find((v) => v.lang.toLowerCase() === locale.toLowerCase()) ||
 					voices.find((v) => v.lang.toLowerCase().startsWith(base));
-				const utter = new SpeechSynthesisUtterance(next.text);
+				const utter = new SpeechSynthesisUtterance(spokenText);
 				utter.lang = matchedVoice?.lang || locale;
 				if (matchedVoice) utter.voice = matchedVoice;
 				utter.rate = 1.05;
@@ -611,7 +642,7 @@ export default function MeetRoomPage() {
 		}
 
 		void tick("join");
-		const timer = setInterval(() => void tick("heartbeat"), 1200);
+		const timer = setInterval(() => void tick("heartbeat"), 800);
 		return () => {
 			active = false;
 			clearInterval(timer);
@@ -652,20 +683,43 @@ export default function MeetRoomPage() {
 		if (muted || !captionsEnabled) return;
 
 		let stopped = false;
+		let flushTimer: ReturnType<typeof setTimeout> | null = null;
+		let lastSent = "";
+		let pendingInterim = "";
+
 		const rec = new RecognitionCtor();
 		rec.continuous = true;
-		rec.interimResults = false;
+		rec.interimResults = true;
 		rec.lang = getSpeechLocale(spokenLang);
+
+		function flushPhrase(raw: string) {
+			const cleaned = raw.trim();
+			if (!cleaned || cleaned === lastSent) return;
+			lastSent = cleaned;
+			pendingInterim = "";
+			void sendSignal({ action: "caption", text: cleaned });
+		}
 
 		rec.onresult = (event) => {
 			const results = event.results;
 			const last = results[results.length - 1];
-			if (last?.isFinal && last[0]?.transcript?.trim()) {
-				void sendSignal({ action: "caption", text: last[0].transcript.trim() });
+			const transcript = last?.[0]?.transcript?.trim() ?? "";
+			if (!transcript) return;
+
+			if (flushTimer) clearTimeout(flushTimer);
+			if (last.isFinal) {
+				flushPhrase(transcript);
+			} else {
+				pendingInterim = transcript;
+				// Fast 700ms pause flush so listeners hear translated voice almost immediately
+				flushTimer = setTimeout(() => {
+					if (pendingInterim) flushPhrase(pendingInterim);
+				}, 700);
 			}
 		};
 		rec.onerror = () => undefined;
 		rec.onend = () => {
+			if (pendingInterim) flushPhrase(pendingInterim);
 			if (!stopped) {
 				try {
 					rec.start();
@@ -682,6 +736,7 @@ export default function MeetRoomPage() {
 		}
 		return () => {
 			stopped = true;
+			if (flushTimer) clearTimeout(flushTimer);
 			try {
 				rec.stop();
 			} catch {
