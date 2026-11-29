@@ -34,8 +34,15 @@ export async function POST(request: Request, { params }: Params) {
 	}
 
 	try {
-		// A domain added with DNS skipped gets its real zone on the first setup.
-		domain = await adoptCloudflareZone(env, domain);
+		// A domain added with DNS skipped gets its real zone on the first setup if it is on Cloudflare.
+		try {
+			domain = await adoptCloudflareZone(env, domain);
+		} catch {
+			return NextResponse.json(
+				{ error: "This domain uses external DNS (not Cloudflare). Copy the MX, SPF, and DMARC records shown below into your DNS provider, then click Recheck DNS." },
+				{ status: 400 },
+			);
+		}
 		await setupDomainDnsRecord(env, domain, record, { replaceMx: body.replaceMx === true });
 		const dns = await getDomainDnsView(env, domain);
 		await isDomainDnsReady(env, domain);

@@ -32,8 +32,8 @@ export default function DomainDnsDetails({
 		try { await onDnsChanged?.(); } finally { setRechecking(false); }
 	}
 	const manual = domain.zoneId === "manual" && !domain.dnsSkipped;
-	// Nothing can create records for these, so list them instead of offering a setup button.
-	const byHand = domain.zoneId === "manual" && (!domain.dnsSkipped || !managesDns);
+	// Nothing can create records for these automatically on external DNS, so list them instead of offering a Cloudflare setup button.
+	const byHand = domain.zoneId === "manual";
 	const manualRecords = domain.zoneId === "manual" ? dns.routing.missing : [];
 	const subdomain = dns.sendingSubdomain;
 	const sendingOk = subdomain ? dns.sendingEnabled : manual && domain.sendingEnabled;
