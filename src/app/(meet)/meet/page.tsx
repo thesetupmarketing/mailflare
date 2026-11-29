@@ -15,6 +15,7 @@ import { MEET_LANGUAGES } from "@/lib/meet/languages";
 function MeetLobbyContent() {
 	const router = useRouter();
 	const videoRef = useRef<HTMLVideoElement | null>(null);
+	const previewStreamRef = useRef<MediaStream | null>(null);
 	const [title, setTitle] = useState("");
 	const [joinCode, setJoinCode] = useState("");
 	const [spokenLang, setSpokenLang] = useState("en");
@@ -27,6 +28,7 @@ function MeetLobbyContent() {
 		async function startPreview() {
 			try {
 				stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+				previewStreamRef.current = stream;
 				if (videoRef.current) {
 					videoRef.current.srcObject = stream;
 				}
@@ -37,6 +39,7 @@ function MeetLobbyContent() {
 		void startPreview();
 		return () => {
 			stream?.getTracks().forEach((t) => t.stop());
+			previewStreamRef.current = null;
 		};
 	}, []);
 
@@ -51,6 +54,7 @@ function MeetLobbyContent() {
 			});
 			const data = (await res.json()) as { room?: { roomId: string } };
 			if (data.room?.roomId) {
+				previewStreamRef.current?.getTracks().forEach((t) => t.stop());
 				router.push(`/meet/${data.room.roomId}?speak=${encodeURIComponent(spokenLang)}&out=${encodeURIComponent(targetLang)}`);
 			}
 		} finally {
@@ -62,6 +66,7 @@ function MeetLobbyContent() {
 		e.preventDefault();
 		const cleaned = joinCode.trim().split("/").pop()?.trim().toLowerCase();
 		if (!cleaned) return;
+		previewStreamRef.current?.getTracks().forEach((t) => t.stop());
 		router.push(`/meet/${cleaned}?speak=${encodeURIComponent(spokenLang)}&out=${encodeURIComponent(targetLang)}`);
 	}
 

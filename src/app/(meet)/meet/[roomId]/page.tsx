@@ -203,28 +203,60 @@ export default function MeetRoomPage() {
 		return () => clearInterval(timer);
 	}, [waitingForHost, admitted, denied, roomId, peerId, guestName, spokenLang]);
 
-	// Initialize local camera + microphone once admitted
+	// Initialize local camera + microphone independently once admitted
 	useEffect(() => {
 		if (!admitted) return;
 		let cancelled = false;
 		async function initMedia() {
-			try {
-				const stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
-				if (cancelled) {
-					stream.getTracks().forEach((t) => t.stop());
-					return;
-				}
-				localStreamRef.current = stream;
-				if (localVideoRef.current) {
-					localVideoRef.current.srcObject = stream;
-				}
-				setCameraOff(false);
-				setMuted(false);
-				setMediaNotice(null);
-			} catch {
+			if (!navigator.mediaDevices?.getUserMedia) {
 				setCameraOff(true);
 				setMuted(true);
-				setMediaNotice("Camera/microphone permission not granted yet. Click the camera or mic icon to retry.");
+				setMediaNotice("Camera & microphone require HTTPS or localhost.");
+				return;
+			}
+			const combined = new MediaStream();
+			let hasVideo = false;
+			let hasAudio = false;
+
+			try {
+				const vStream = await navigator.mediaDevices.getUserMedia({ video: true });
+				if (cancelled) {
+					vStream.getTracks().forEach((t) => t.stop());
+					return;
+				}
+				vStream.getVideoTracks().forEach((t) => combined.addTrack(t));
+				hasVideo = combined.getVideoTracks().length > 0;
+			} catch {
+				hasVideo = false;
+			}
+
+			try {
+				const aStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+				if (cancelled) {
+					aStream.getTracks().forEach((t) => t.stop());
+					return;
+				}
+				aStream.getAudioTracks().forEach((t) => combined.addTrack(t));
+				hasAudio = combined.getAudioTracks().length > 0;
+			} catch {
+				hasAudio = false;
+			}
+
+			if (cancelled) {
+				combined.getTracks().forEach((t) => t.stop());
+				return;
+			}
+
+			localStreamRef.current = combined;
+			if (localVideoRef.current && hasVideo) {
+				localVideoRef.current.srcObject = combined;
+			}
+			setCameraOff(!hasVideo);
+			setMuted(!hasAudio);
+			if (!hasVideo && !hasAudio) {
+				setMediaNotice("Allow Camera & Microphone in your browser's address bar (🔒 icon), then click the Camera or Mic button.");
+			} else {
+				setMediaNotice(null);
 			}
 		}
 		void initMedia();
@@ -513,8 +545,15 @@ export default function MeetRoomPage() {
 						pcsRef.current.forEach((pc) => pc.addTrack(track, localStreamRef.current!));
 						setMediaNotice(null);
 					}
-				} catch {
-					setMediaNotice("Microphone permission was denied by your browser.");
+				} catch (err) {
+					const name = err instanceof DOMException ? err.name : "";
+					if (name === "NotFoundError" || name === "DevicesNotFoundError") {
+						setMediaNotice("No microphone device was found on this computer.");
+					} else if (name === "NotReadableError" || name === "TrackStartError") {
+						setMediaNotice("Microphone is in use by another application.");
+					} else {
+						setMediaNotice("Microphone blocked by browser. Click the 🔒 lock icon in the address bar → Allow Microphone.");
+					}
 					return;
 				}
 			} else {
@@ -551,8 +590,15 @@ export default function MeetRoomPage() {
 						}
 						setMediaNotice(null);
 					}
-				} catch {
-					setMediaNotice("Camera permission was denied or no camera device was found.");
+				} catch (err) {
+					const name = err instanceof DOMException ? err.name : "";
+					if (name === "NotFoundError" || name === "DevicesNotFoundError") {
+						setMediaNotice("No camera device was found on this computer.");
+					} else if (name === "NotReadableError" || name === "TrackStartError") {
+						setMediaNotice("Camera is currently in use by another app or tab.");
+					} else {
+						setMediaNotice("Camera blocked by browser. Click the 🔒 lock icon in the address bar → Allow Camera.");
+					}
 					return;
 				}
 			} else {
