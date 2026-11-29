@@ -96,6 +96,13 @@ export async function addDomainForUser(
 	const receivingProvider = skipDns ? "none" : (options?.receivingProvider ?? "cloudflare");
 	// Cloudflare's sending subdomain is only provisioned when Cloudflare is the sender.
 	const requestedSending = skipDns ? "none" : (options?.sendingProvider ?? (options?.enableSending === false ? "none" : "cloudflare"));
+	let defaultManualSending: "none" | "resend" | "ses" = "none";
+	if (skipDns) {
+		const { getResendKeyStatus } = await import("@/lib/email/outbound-provider");
+		const { getAwsConfig } = await import("@/lib/aws/config");
+		if ((await getResendKeyStatus(env)).configured) defaultManualSending = "resend";
+		else if (await getAwsConfig(env)) defaultManualSending = "ses";
+	}
 	const provisioned = await provisionDomainOnCloudflare(env, hostname, {
 		...options,
 		enableSending: requestedSending === "cloudflare",
@@ -123,7 +130,7 @@ export async function addDomainForUser(
 			routingStatus: provisioned.routingStatus ?? null,
 			sendingSubdomainTag: provisioned.sendingSubdomainTag,
 			sendingRequested: skipDns ? false : provisioned.sendingRequested,
-			...(skipDns ? { sendingProvider: "none" as const } : options?.sendingProvider ? { sendingProvider: options.sendingProvider } : existing && existing.sendingProvider !== "none" ? {} : { sendingProvider: provisioned.sendingRequested ? ("cloudflare" as const) : ("none" as const) }),
+			...(skipDns ? { sendingProvider: defaultManualSending } : options?.sendingProvider ? { sendingProvider: options.sendingProvider } : existing && existing.sendingProvider !== "none" ? {} : { sendingProvider: provisioned.sendingRequested ? ("cloudflare" as const) : ("none" as const) }),
 			sendingEnabled: skipDns ? false : provisioned.sendingEnabled,
 			routingEnabled: skipDns ? false : provisioned.routingEnabled,
 			dnsSkipped: options?.skipDns === true,

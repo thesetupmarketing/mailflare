@@ -1,7 +1,8 @@
 import { eq } from "drizzle-orm";
 import { getDb } from "@/db";
 import { appSettings, domains } from "@/db/schema";
-import { requireAwsConfig } from "@/lib/aws/config";
+import { getAwsConfig, requireAwsConfig } from "@/lib/aws/config";
+import { isManualZone } from "@/lib/domains/provision";
 import { sendSesEmail } from "@/lib/aws/ses";
 import { getEmailAddress } from "@/lib/email/address";
 import { fetchSentMessageId, resendClient, resendOmittedHeaders, resendSetsMessageId, type ResendClient } from "@/lib/email/resend-api";
@@ -38,14 +39,24 @@ export async function getResendClient(env: CloudflareEnv): Promise<ResendClient>
 export async function getOutboundProviderConfig(env: CloudflareEnv, fromAddress: string): Promise<OutboundProviderConfig> {
 	const hostname = getEmailAddress(fromAddress).split("@")[1]?.toLowerCase();
 	const [domain] = hostname
-		? await getDb(env).select({ provider: domains.sendingProvider }).from(domains).where(eq(domains.hostname, hostname)).limit(1)
+		? await getDb(env).select({ provider: domains.sendingProvider, zoneId: domains.zoneId }).from(domains).where(eq(domains.hostname, hostname)).limit(1)
 		: [];
-	if (!domain || domain.provider === "none") {
-		throw new Error(`Sending is not set up for ${hostname ?? "this domain"}. Choose a sending provider on the Domains page.`);
+	if (!domain) {
+		throw new Error(`Domain ${hostname ?? "unknown"} is not registered.`);
 	}
 	if (domain.provider === "resend") return { provider: "resend", apiKey: (await getResendClient(env)).apiKey };
 	if (domain.provider === "ses") return { provider: "ses", config: await requireAwsConfig(env) };
-	return { provider: "cloudflare" };
+	if (domain.provider === "cloudflare") return { provider: "cloudflare" };
+
+	// Auto-fallback when sendingProvider is "none" (e.g. non-Cloudflare / Skip DNS domains):
+	// automatically use whichever platform-wide outbound engine is configured.
+	const resend = await getResendKeyStatus(env);
+	if (resend.apiKey) return { provider: "resend", apiKey: resend.apiKey };
+	const aws = await getAwsConfig(env);
+	if (aws) return { provider: "ses", config: aws };
+	if (!isManualZone(domain.zoneId)) return { provider: "cloudflare" };
+
+	throw new Error(`No platform outbound mail provider (Resend, Amazon SES, or Cloudflare) is configured yet for ${hostname}.`);
 }
 
 function toBase64(buffer: ArrayBuffer): string {
