@@ -26,9 +26,12 @@ import { SectionRowSkeleton } from "@/components/page-skeletons";
 import { checkDomain } from "./utils";
 import { confirmMxReplacement, createDomain, isMxConflictError } from "./api";
 import { Select } from "@/components/ui/select";
+import { useCurrentUser } from "@/hooks/use-current-user";
 
 export default function DomainsPage() {
   const { t } = useLanguage();
+  const currentUser = useCurrentUser();
+  const isOwner = !!currentUser?.isPrimaryAdmin;
   const qc = useQueryClient();
   const [hostname, setHostname] = useState("");
   // Self-hosted installs without Cloudflare credentials manage DNS by hand.
@@ -313,13 +316,20 @@ export default function DomainsPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between gap-4">
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-2xl md:text-3xl font-medium">{t("domains.title")}</h1>
+          <span className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold ${isOwner ? "bg-amber-100 text-amber-900" : "bg-blue-100 text-blue-900"}`}>
+            {isOwner ? "👑 Master Owner — Global DNS" : "🏢 Company Admin — Domain Management"}
+          </span>
+          <h1 className="mt-2 text-2xl md:text-3xl font-semibold text-neutral-900">
+            {isOwner ? "Global Domains & DNS Zones" : "Company Domains & DNS"}
+          </h1>
           <p className="mt-1 text-sm text-neutral-500">
-            {managesDns
-              ? t("domains.descriptionManaged")
-              : t("domains.descriptionManual")}
+            {isOwner
+              ? "Supervise all customer domains, MX routing, and SPF/DKIM/DMARC verification across the platform."
+              : managesDns
+                ? t("domains.descriptionManaged")
+                : t("domains.descriptionManual")}
           </p>
         </div>
         <Dialog open={createOpen} onOpenChange={setCreateOpen}>

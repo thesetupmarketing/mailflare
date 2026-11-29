@@ -41,7 +41,7 @@ export type Account = {
 	localPart?: string | null;
 	hostname?: string | null;
 	totpEnabled?: boolean;
-	secondFactorEnabled?: boolean;
+	requireSecondFactor?: boolean;
 	passkeyCount?: number;
 	mfaActive?: boolean;
 };

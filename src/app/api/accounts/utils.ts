@@ -30,7 +30,7 @@ export function listAccountsForAdmin(db: Db, actor?: { id: string; isPrimaryAdmi
 			deletedAt: users.deletedAt,
 			createdByUserId: users.createdByUserId,
 			totpEnabled: users.totpEnabled,
-			secondFactorEnabled: users.secondFactorEnabled,
+			requireSecondFactor: users.requireSecondFactor,
 			passkeyCount: users.passkeyCount,
 		})
 		.from(users);
@@ -98,10 +98,10 @@ export function accountListItemFromUser(user: {
 	lastSignInAt?: Date | null;
 	deletedAt?: Date | null;
 	totpEnabled?: boolean;
-	secondFactorEnabled?: boolean;
+	requireSecondFactor?: boolean;
 	passkeyCount?: number;
 }) {
-	const mfaActive = !!user.totpEnabled || !!user.secondFactorEnabled || (user.passkeyCount ?? 0) > 0;
+	const mfaActive = !!user.totpEnabled || !!user.requireSecondFactor || (user.passkeyCount ?? 0) > 0;
 	return {
 		id: user.id,
 		email: user.email,
@@ -120,7 +120,7 @@ export function accountListItemFromUser(user: {
 		lastSignInAt: user.lastSignInAt ?? null,
 		deletedAt: user.deletedAt ?? null,
 		totpEnabled: !!user.totpEnabled,
-		secondFactorEnabled: !!user.secondFactorEnabled,
+		requireSecondFactor: !!user.requireSecondFactor,
 		passkeyCount: user.passkeyCount ?? 0,
 		mfaActive,
 	};

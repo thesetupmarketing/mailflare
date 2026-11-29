@@ -23,6 +23,7 @@ import { List, ListRow } from "@/components/ui/list";
 import { SectionRowSkeleton } from "@/components/page-skeletons";
 import { clearMailboxesCache } from "@/components/mailbox-provider-utils";
 import { ProgressiveAvatarImage } from "@/components/progressive-avatar-image";
+import { useCurrentUser } from "@/hooks/use-current-user";
 import { authFetch } from "@/lib/auth/client";
 import type { CurrentAccountResponse, Domain, MailboxOwner, MailboxesResponse } from "./types";
 import { formatAccountDateTime } from "../accounts/utils";
@@ -37,6 +38,8 @@ const STATUS_STYLES = {
 
 export default function MailboxesPage() {
 	const { t } = useLanguage();
+	const currentUser = useCurrentUser();
+	const isOwner = !!currentUser?.isPrimaryAdmin;
 	const qc = useQueryClient();
 	const router = useRouter();
 	const base = getMailboxesBase(usePathname());
@@ -138,8 +141,20 @@ export default function MailboxesPage() {
 
 	return (
 		<div className="space-y-6">
-			<div className="flex items-center justify-between gap-4">
-				<h1 className="text-2xl md:text-3xl font-medium">{t("mailboxes.title")}</h1>
+			<div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+				<div>
+					<span className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold ${isOwner ? "bg-amber-100 text-amber-900" : "bg-blue-100 text-blue-900"}`}>
+						{isOwner ? "👑 Master Owner — Platform Mailboxes" : "🏢 Company Admin — Mailboxes & Aliases"}
+					</span>
+					<h1 className="mt-2 text-2xl md:text-3xl font-semibold text-neutral-900">
+						{isOwner ? "All System Mailboxes" : "Company Mailboxes & Shared Inboxes"}
+					</h1>
+					<p className="mt-1 text-sm text-neutral-500">
+						{isOwner
+							? "Master overview of personal and shared mailboxes across all registered client domains."
+							: "Create and manage employee inboxes, shared team mailboxes, and departmental aliases."}
+					</p>
+				</div>
 				<Dialog open={createOpen} onOpenChange={setCreateOpen}>
 					<DialogTrigger asChild>
 						<Button className={mobilePrimaryActionClass}>

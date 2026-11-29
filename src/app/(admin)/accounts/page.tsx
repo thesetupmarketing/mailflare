@@ -47,6 +47,8 @@ export default function AccountsPage() {
 	const [selected, setSelected] = useState<Set<string>>(new Set());
 	const [deleteOpen, setDeleteOpen] = useState(false);
 	const [restoringId, setRestoringId] = useState<string | null>(null);
+	const [filter, setFilter] = useState<"all" | "admins" | "employees" | "mfa_on" | "mfa_off">("all");
+	const isOwner = !!currentUser?.isPrimaryAdmin;
 
 	async function loadAccounts() {
 		const data = await fetchAccounts();
@@ -111,12 +113,53 @@ export default function AccountsPage() {
 	}
 
 	const seatsFull = !!seats && seats.limit !== null && seats.used >= seats.limit;
+	const filteredAccounts = accounts.filter((acc) => {
+		if (filter === "admins") return acc.role === "admin";
+		if (filter === "employees") return acc.role !== "admin";
+		if (filter === "mfa_on") return !!acc.mfaActive;
+		if (filter === "mfa_off") return !acc.mfaActive;
+		return true;
+	});
 
 	return <div className="space-y-6">
-		<div className="flex items-center justify-between gap-4"><div><h1 className="text-2xl md:text-3xl font-medium text-neutral-900">{t("accounts.title")}</h1><p className="mt-2 text-sm text-neutral-500">{t("accounts.description")}</p>{seats && seats.limit !== null && <p className={`mt-1 text-sm ${seatsFull ? "text-amber-700" : "text-neutral-500"}`}>{t("accounts.seatsUsed", { used: seats.used, limit: seats.limit })}{seatsFull ? ` ${t("accounts.seatsFull")}` : ""}</p>}</div>{!teamRequired && canManage && <Button disabled={seatsFull} className={mobilePrimaryActionClass} onClick={() => setCreateOpen(true)}><Plus className="h-4 w-4" />{t("accounts.new")}</Button>}</div>
+		<div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+			<div>
+				<span className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold ${isOwner ? "bg-amber-100 text-amber-900" : "bg-blue-100 text-blue-900"}`}>
+					{isOwner ? "👑 Master Owner — Global Tenants" : "🏢 Company Admin — Organization Directory"}
+				</span>
+				<h1 className="mt-2 text-2xl md:text-3xl font-semibold text-neutral-900">
+					{isOwner ? "Client Organizations & Users" : "Organization Directory & Employees"}
+				</h1>
+				<p className="mt-1 text-sm text-neutral-500">
+					{isOwner
+						? "Supervise all registered client companies, company admins, and user accounts across the platform."
+						: "Provision employee email accounts, monitor 2FA compliance, and manage organization seats."}
+				</p>
+				{seats && seats.limit !== null && <p className={`mt-1 text-sm ${seatsFull ? "text-amber-700" : "text-neutral-500"}`}>{t("accounts.seatsUsed", { used: seats.used, limit: seats.limit })}{seatsFull ? ` ${t("accounts.seatsFull")}` : ""}</p>}
+			</div>
+			{!teamRequired && canManage && <Button disabled={seatsFull} className={mobilePrimaryActionClass} onClick={() => setCreateOpen(true)}><Plus className="h-4 w-4" />{isOwner ? "Add Client / User" : "Add Employee"}</Button>}
+		</div>
+		<div className="flex flex-wrap items-center gap-2">
+			{[
+				{ id: "all", label: `All (${accounts.length})` },
+				...(isOwner ? [{ id: "admins", label: `Company Admins (${accounts.filter((a) => a.role === "admin").length})` }] : []),
+				{ id: "employees", label: `Employees (${accounts.filter((a) => a.role !== "admin").length})` },
+				{ id: "mfa_on", label: `🛡️ 2FA Active (${accounts.filter((a) => a.mfaActive).length})` },
+				{ id: "mfa_off", label: `2FA Off (${accounts.filter((a) => !a.mfaActive).length})` },
+			].map((item) => (
+				<button
+					key={item.id}
+					type="button"
+					onClick={() => setFilter(item.id as typeof filter)}
+					className={`rounded-full px-3 py-1 text-xs font-medium transition ${filter === item.id ? "bg-neutral-900 text-white" : "bg-white text-neutral-600 border border-neutral-200 hover:bg-neutral-50"}`}
+				>
+					{item.label}
+				</button>
+			))}
+		</div>
 		{message && !createOpen && <p role="alert" className="text-sm text-red-600">{message}</p>}
 		<div className="relative">{teamRequired && <LicenseRequiredOverlay required="Pro or Team"><div className="min-h-48 rounded-3xl bg-white" /></LicenseRequiredOverlay>}
-			<AccountsTable accounts={accounts} currentUserId={currentUser?.id} isPrimaryAdmin={!!currentUser?.isPrimaryAdmin} loading={loading} selected={selected} onSelectedChange={setSelected} onDeleteSelected={() => setDeleteOpen(true)} onRestore={restoreAccount} restoringId={restoringId} />
+			<AccountsTable accounts={filteredAccounts} currentUserId={currentUser?.id} isPrimaryAdmin={!!currentUser?.isPrimaryAdmin} loading={loading} selected={selected} onSelectedChange={setSelected} onDeleteSelected={() => setDeleteOpen(true)} onRestore={restoreAccount} restoringId={restoringId} />
 		</div>
 		<DeleteAccountsDialog open={deleteOpen} onOpenChange={setDeleteOpen} accounts={accounts.filter((account) => selected.has(account.id))} candidates={accounts} onDeleted={async () => { setDeleteOpen(false); setSelected(new Set()); await loadAccounts(); }} />
 		<Dialog open={createOpen} onOpenChange={setCreateOpen}><DialogContent className="max-h-[calc(100dvh-4rem)] w-[min(640px,calc(100vw-32px))] overflow-y-auto"><DialogHeader><DialogTitle>{t("accounts.addTitle")}</DialogTitle><DialogDescription>{t("accounts.addDescription")}</DialogDescription></DialogHeader><form onSubmit={createAccount}><fieldset disabled={saving} className="space-y-4">
