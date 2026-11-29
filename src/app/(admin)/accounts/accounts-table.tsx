@@ -64,6 +64,15 @@ export function AccountsTable({ accounts, currentUserId, isPrimaryAdmin, loading
 							<span className={`rounded-full px-2 py-0.5 text-xs font-medium capitalize ${account.isPrimaryAdmin ? "bg-amber-100 text-amber-800" : account.role === "admin" ? "bg-purple-100 text-purple-800" : "bg-neutral-100 text-neutral-600"}`}>
 								{account.isPrimaryAdmin ? "👑 Master Owner" : account.role === "admin" ? "🏢 Company Admin" : "Employee"}
 							</span>
+							{account.mfaActive ? (
+								<span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-700 border border-emerald-200" title="2FA / MFA Active">
+									🛡️ 2FA Active
+								</span>
+							) : (
+								<span className="inline-flex items-center gap-1 rounded-full bg-neutral-100 px-2 py-0.5 text-[11px] font-medium text-neutral-500" title="2FA Not Enabled">
+									2FA Off
+								</span>
+							)}
 						</span>
 						<span className="block truncate text-sm text-neutral-500">{account.email}</span>
 					</span>

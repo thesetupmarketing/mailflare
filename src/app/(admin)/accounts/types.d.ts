@@ -40,6 +40,10 @@ export type Account = {
 	mailboxId?: string | null;
 	localPart?: string | null;
 	hostname?: string | null;
+	totpEnabled?: boolean;
+	secondFactorEnabled?: boolean;
+	passkeyCount?: number;
+	mfaActive?: boolean;
 };
 
 export type AccountResponse = {

@@ -97,6 +97,19 @@ export default function AdminSettingsPage() {
 
 	const companySecurityModules = [
 		{
+			href: "/security",
+			title: "2FA, Passkeys & MFA",
+			description: "Enforce multi-factor authentication, TOTP apps, hardware passkeys, and emergency OTP recovery.",
+			icon: KeyRound,
+			badge: "High Security",
+		},
+		{
+			href: "/spam-filter",
+			title: "Anti-Spam & Protection",
+			description: "Configure Spamhaus, abuse.ch intelligence, custom domain brand protection, and spam heuristics.",
+			icon: ShieldCheck,
+		},
+		{
 			href: "/deliverability",
 			title: "Deliverability & DMARC",
 			description: "Monitor domain reputation, DMARC alignment reports, and TLS encryption health.",
@@ -109,10 +122,55 @@ export default function AdminSettingsPage() {
 			icon: Route,
 		},
 		{
+			href: "/activity",
+			title: "Audit & Sign-in Activity",
+			description: "Inspect login history, security events, and administrative actions across your domain.",
+			icon: Activity,
+		},
+		{
 			href: "/licenses",
 			title: "Subscription & Seats",
 			description: "Manage your company's plan, upgrade seats, update payment cards, and download invoices.",
 			icon: BadgeDollarSign,
+		},
+	];
+
+	const companyIntegrationsModules = [
+		{
+			href: "/api-keys",
+			title: "API Keys & Integrations",
+			description: "Generate scoped API keys for CRM, ERP, server integrations, and external mail access.",
+			icon: KeyRound,
+		},
+		{
+			href: "/webhooks",
+			title: "Platform Webhooks",
+			description: "Real-time webhook notifications for new incoming mail, bounces, and domain events.",
+			icon: Route,
+		},
+		{
+			href: "/branding",
+			title: "Company Branding & Logo",
+			description: "Customize your enterprise company name, portal logo, and appearance.",
+			icon: Palette,
+		},
+		{
+			href: "/agent",
+			title: "AI Assistant & Rules",
+			description: "Configure automated smart triage, AI drafted replies, and organizational mail rules.",
+			icon: Bot,
+		},
+		{
+			href: "/general",
+			title: "Domain Storage & Limits",
+			description: "Configure outbound attachment limits, WebDAV access, and organization storage policies.",
+			icon: Globe2,
+		},
+		{
+			href: "/backups",
+			title: "Data Export & Backups",
+			description: "Export full domain email archives and mailbox backups for compliance.",
+			icon: DatabaseBackup,
 		},
 	];
 
@@ -352,9 +410,36 @@ export default function AdminSettingsPage() {
 					</div>
 
 					<div>
-						<h2 className="text-lg font-semibold text-neutral-900">Security, Routing & Subscription</h2>
+						<h2 className="text-lg font-semibold text-neutral-900">Security, Routing & Compliance</h2>
 						<div className="mt-3 grid gap-4 sm:grid-cols-3">
 							{companySecurityModules.map((item) => {
+								const Icon = item.icon;
+								return (
+									<Link key={item.href} href={item.href} className="group">
+										<Card className="h-full rounded-3xl border border-neutral-200/70 bg-white p-6 shadow-xs transition hover:border-blue-300 hover:bg-blue-50/30">
+											<div className="flex items-center justify-between">
+												<div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-neutral-100 text-neutral-700 group-hover:scale-105 group-hover:bg-blue-100 group-hover:text-blue-700 transition">
+													<Icon className="h-5 w-5" />
+												</div>
+												{item.badge && (
+													<span className="rounded-full bg-blue-100 px-2.5 py-0.5 text-xs font-semibold text-blue-900">
+														{item.badge}
+													</span>
+												)}
+											</div>
+											<h3 className="mt-4 text-base font-semibold text-neutral-900 group-hover:text-blue-900 transition">{item.title}</h3>
+											<p className="mt-1 text-sm text-neutral-500">{item.description}</p>
+										</Card>
+									</Link>
+								);
+							})}
+						</div>
+					</div>
+
+					<div>
+						<h2 className="text-lg font-semibold text-neutral-900">Integrations, AI & Domain Configuration</h2>
+						<div className="mt-3 grid gap-4 sm:grid-cols-3">
+							{companyIntegrationsModules.map((item) => {
 								const Icon = item.icon;
 								return (
 									<Link key={item.href} href={item.href} className="group">

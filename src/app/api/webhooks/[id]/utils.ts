@@ -12,7 +12,7 @@ export async function loadOwnedWebhook(request: Request, id: string) {
 	const auth = await requireSessionUser(env, request);
 	if (auth.error) return { error: auth.error } as const;
 	const user = auth.user;
-	if (!isPrimaryAdmin(user)) return { error: NextResponse.json({ error: "Forbidden" }, { status: 403 }) } as const;
+	if (user.role !== "admin") return { error: NextResponse.json({ error: "Forbidden" }, { status: 403 }) } as const;
 	const db = getDb(env);
 	const [hook] = await db
 		.select()

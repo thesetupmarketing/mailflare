@@ -21,7 +21,7 @@ async function authorize(request: Request, mutation: boolean) {
 	const env = getEnv();
 	const auth = await requireSessionUser(env, request);
 	if (auth.error) return { env, error: auth.error };
-	if (!isPrimaryAdmin(auth.user)) return { env, error: Response.json({ error: "Forbidden" }, { status: 403 }) };
+	if (auth.user.role !== "admin") return { env, error: Response.json({ error: "Forbidden" }, { status: 403 }) };
 	if (mutation && !hasValidSessionMutationOrigin(request)) return { env, error: Response.json({ error: "Invalid origin" }, { status: 403 }) };
 	return { env, error: null };
 }

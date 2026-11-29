@@ -22,16 +22,7 @@ import { ShortcutsProvider } from "@/components/shortcuts";
 import { RouteTitle } from "@/components/route-title";
 
 const primaryOnlyPrefixes = [
-  "/agent",
-  "/api-keys",
-  "/webhooks",
-  "/spam-filter",
-  "/backups",
-  "/branding",
-  "/activity",
-  "/audit-logs",
-  "/general",
-  "/ai-usage",
+  "/backups/restore",
 ];
 
 export default function DashboardLayout({
