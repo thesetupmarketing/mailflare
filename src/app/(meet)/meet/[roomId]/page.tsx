@@ -120,8 +120,8 @@ export default function MeetRoomPage() {
 	const [captionsEnabled, setCaptionsEnabled] = useState(true);
 	const [ttsEnabled, setTtsEnabled] = useState(true);
 
-	const [muted, setMuted] = useState(false);
-	const [cameraOff, setCameraOff] = useState(false);
+	const [muted, setMuted] = useState(() => searchParams.get("mic") === "0");
+	const [cameraOff, setCameraOff] = useState(() => searchParams.get("cam") === "0");
 	const [screenSharing, setScreenSharing] = useState(false);
 	const [handRaised, setHandRaised] = useState(false);
 	const [mediaNotice, setMediaNotice] = useState<string | null>(null);
@@ -230,28 +230,35 @@ export default function MeetRoomPage() {
 			let hasVideo = false;
 			let hasAudio = false;
 
-			try {
-				const vStream = await navigator.mediaDevices.getUserMedia({ video: true });
-				if (cancelled) {
-					vStream.getTracks().forEach((t) => t.stop());
-					return;
+			const wantCam = searchParams.get("cam") !== "0";
+			const wantMic = searchParams.get("mic") !== "0";
+
+			if (wantCam) {
+				try {
+					const vStream = await navigator.mediaDevices.getUserMedia({ video: true });
+					if (cancelled) {
+						vStream.getTracks().forEach((t) => t.stop());
+						return;
+					}
+					vStream.getVideoTracks().forEach((t) => combined.addTrack(t));
+					hasVideo = combined.getVideoTracks().length > 0;
+				} catch {
+					hasVideo = false;
 				}
-				vStream.getVideoTracks().forEach((t) => combined.addTrack(t));
-				hasVideo = combined.getVideoTracks().length > 0;
-			} catch {
-				hasVideo = false;
 			}
 
-			try {
-				const aStream = await navigator.mediaDevices.getUserMedia({ audio: true });
-				if (cancelled) {
-					aStream.getTracks().forEach((t) => t.stop());
-					return;
+			if (wantMic) {
+				try {
+					const aStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+					if (cancelled) {
+						aStream.getTracks().forEach((t) => t.stop());
+						return;
+					}
+					aStream.getAudioTracks().forEach((t) => combined.addTrack(t));
+					hasAudio = combined.getAudioTracks().length > 0;
+				} catch {
+					hasAudio = false;
 				}
-				aStream.getAudioTracks().forEach((t) => combined.addTrack(t));
-				hasAudio = combined.getAudioTracks().length > 0;
-			} catch {
-				hasAudio = false;
 			}
 
 			if (cancelled) {
@@ -265,7 +272,7 @@ export default function MeetRoomPage() {
 			}
 			setCameraOff(!hasVideo);
 			setMuted(!hasAudio);
-			if (!hasVideo && !hasAudio) {
+			if ((wantCam || wantMic) && !hasVideo && !hasAudio) {
 				setMediaNotice("Allow Camera & Microphone in your browser's address bar (🔒 icon), then click the Camera or Mic button.");
 			} else {
 				setMediaNotice(null);

@@ -20,18 +20,27 @@ function MeetLobbyContent() {
 	const [joinCode, setJoinCode] = useState("");
 	const [spokenLang, setSpokenLang] = useState("en");
 	const [targetLang, setTargetLang] = useState("ar");
+	const [joinMicOn, setJoinMicOn] = useState(true);
+	const [joinCamOn, setJoinCamOn] = useState(true);
 	const [creating, setCreating] = useState(false);
 	const [previewError, setPreviewError] = useState<string | null>(null);
 
 	useEffect(() => {
 		let stream: MediaStream | null = null;
 		async function startPreview() {
+			if (!joinCamOn) {
+				previewStreamRef.current?.getTracks().forEach((t) => t.stop());
+				previewStreamRef.current = null;
+				if (videoRef.current) videoRef.current.srcObject = null;
+				return;
+			}
 			try {
 				stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
 				previewStreamRef.current = stream;
 				if (videoRef.current) {
 					videoRef.current.srcObject = stream;
 				}
+				setPreviewError(null);
 			} catch {
 				setPreviewError("Camera preview unavailable. You can still join audio/text meetings.");
 			}
@@ -41,7 +50,7 @@ function MeetLobbyContent() {
 			stream?.getTracks().forEach((t) => t.stop());
 			previewStreamRef.current = null;
 		};
-	}, []);
+	}, [joinCamOn]);
 
 	async function handleCreateMeeting(e: React.FormEvent) {
 		e.preventDefault();
@@ -55,7 +64,9 @@ function MeetLobbyContent() {
 			const data = (await res.json()) as { room?: { roomId: string } };
 			if (data.room?.roomId) {
 				previewStreamRef.current?.getTracks().forEach((t) => t.stop());
-				router.push(`/meet/${data.room.roomId}?speak=${encodeURIComponent(spokenLang)}&out=${encodeURIComponent(targetLang)}`);
+				router.push(
+					`/meet/${data.room.roomId}?speak=${encodeURIComponent(spokenLang)}&out=${encodeURIComponent(targetLang)}&mic=${joinMicOn ? "1" : "0"}&cam=${joinCamOn ? "1" : "0"}`,
+				);
 			}
 		} finally {
 			setCreating(false);
@@ -67,7 +78,9 @@ function MeetLobbyContent() {
 		const cleaned = joinCode.trim().split("/").pop()?.trim().toLowerCase();
 		if (!cleaned) return;
 		previewStreamRef.current?.getTracks().forEach((t) => t.stop());
-		router.push(`/meet/${cleaned}?speak=${encodeURIComponent(spokenLang)}&out=${encodeURIComponent(targetLang)}`);
+		router.push(
+			`/meet/${cleaned}?speak=${encodeURIComponent(spokenLang)}&out=${encodeURIComponent(targetLang)}&mic=${joinMicOn ? "1" : "0"}&cam=${joinCamOn ? "1" : "0"}`,
+		);
 	}
 
 	return (
@@ -193,21 +206,78 @@ function MeetLobbyContent() {
 					{/* Camera Preview */}
 					<Card className="overflow-hidden rounded-3xl border border-neutral-200/80 bg-neutral-950 shadow-lg">
 						<div className="relative aspect-video w-full bg-neutral-900 flex items-center justify-center">
-							<video
-								ref={videoRef}
-								autoPlay
-								muted
-								playsInline
-								className="h-full w-full object-cover"
-							/>
-							{previewError && (
+							{!joinCamOn ? (
+								<div className="flex flex-col items-center justify-center p-6 text-center text-neutral-300">
+									<Users className="h-10 w-10 text-neutral-500 mb-2" />
+									<p className="text-sm font-medium">Camera is OFF</p>
+								</div>
+							) : (
+								<video
+									ref={videoRef}
+									autoPlay
+									muted
+									playsInline
+									className="h-full w-full object-cover"
+								/>
+							)}
+							{joinCamOn && previewError && (
 								<div className="absolute inset-0 flex flex-col items-center justify-center p-6 text-center text-neutral-300">
 									<Users className="h-10 w-10 text-neutral-500 mb-2" />
 									<p className="text-sm">{previewError}</p>
 								</div>
 							)}
 							<div className="absolute bottom-3 left-3 rounded-full bg-black/60 px-3 py-1 text-xs font-medium text-white backdrop-blur-sm">
-								Camera Preview • Ready to Join
+								{joinMicOn ? "Mic ON" : "Mic OFF"} • {joinCamOn ? "Camera ON" : "Camera OFF"}
+							</div>
+							<div className="absolute bottom-3 right-3 flex items-center gap-2">
+								<button
+									type="button"
+									onClick={() => setJoinMicOn((v) => !v)}
+									title={joinMicOn ? "Turn Mic Off Before Joining" : "Turn Mic On"}
+									className={`flex h-10 w-10 items-center justify-center rounded-full transition shadow ${
+										joinMicOn ? "bg-neutral-800/90 hover:bg-neutral-700 text-white" : "bg-red-600 hover:bg-red-700 text-white"
+									}`}
+								>
+									<svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+										{joinMicOn ? (
+											<>
+												<path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z" />
+												<path d="M19 10v2a7 7 0 0 1-14 0v-2" />
+												<line x1="12" x2="12" y1="19" y2="22" />
+											</>
+										) : (
+											<>
+												<line x1="2" x2="22" y1="2" y2="22" />
+												<path d="M18.89 13.23A7.12 7.12 0 0 0 19 12v-2" />
+												<path d="M5 10v2a7 7 0 0 0 12 5" />
+												<line x1="12" x2="12" y1="19" y2="22" />
+											</>
+										)}
+									</svg>
+								</button>
+								<button
+									type="button"
+									onClick={() => setJoinCamOn((v) => !v)}
+									title={joinCamOn ? "Turn Camera Off Before Joining" : "Turn Camera On"}
+									className={`flex h-10 w-10 items-center justify-center rounded-full transition shadow ${
+										joinCamOn ? "bg-neutral-800/90 hover:bg-neutral-700 text-white" : "bg-red-600 hover:bg-red-700 text-white"
+									}`}
+								>
+									<svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+										{joinCamOn ? (
+											<>
+												<path d="m22 8-6 4 6 4V8Z" />
+												<rect width="14" height="12" x="2" y="6" rx="2" ry="2" />
+											</>
+										) : (
+											<>
+												<path d="M10.66 6H14a2 2 0 0 1 2 2v2.5l5.248-3.062A.5.5 0 0 1 22 7.87v8.196" />
+												<path d="M16 16a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h2" />
+												<path d="m2 2 20 20" />
+											</>
+										)}
+									</svg>
+								</button>
 							</div>
 						</div>
 					</Card>
