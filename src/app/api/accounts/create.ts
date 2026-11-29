@@ -19,6 +19,7 @@ type AccountAdminActor = {
 	id: string;
 	canManageMailboxes: boolean;
 	createdByUserId: string | null;
+	isPrimaryAdmin?: boolean;
 };
 
 /** Shared by dashboard and admin API/MCP account creation. */
@@ -33,7 +34,9 @@ export async function createAccountResponse(env: CloudflareEnv, actor: AccountAd
 	const username = input.username.toLowerCase().trim();
 	const email = `${username}@${primaryDomain.hostname}`;
 	const requested = [{ domainId: primaryDomain.id, localPart: username }, ...input.aliases];
-	const ownedDomains = await db.select().from(domains).where(inArray(domains.userId, domainOwnerIds));
+	const ownedDomains = actor.isPrimaryAdmin
+		? await db.select().from(domains)
+		: await db.select().from(domains).where(inArray(domains.userId, domainOwnerIds));
 	const byId = new Map(ownedDomains.map((domain) => [domain.id, domain]));
 	const seen = new Set<string>();
 	for (const [index, address] of requested.entries()) {
@@ -54,11 +57,10 @@ export async function createAccountResponse(env: CloudflareEnv, actor: AccountAd
 	}
 	const [registered] = await db.select({ id: users.id }).from(users).where(eq(users.email, email)).limit(1);
 	if (registered) return NextResponse.json({ error: "Email already registered" }, { status: 409 });
-	// A subquery avoids one bound parameter per selected domain.
-	const ownedDomainIds = db.select({ id: domains.id }).from(domains).where(inArray(domains.userId, domainOwnerIds));
+	const targetDomainIds = Array.from(new Set(requested.map((address) => address.domainId)));
 	const [existingMailboxes, existingAliases] = await Promise.all([
-		db.select({ domainId: mailboxes.domainId, localPart: mailboxes.localPart }).from(mailboxes).where(inArray(mailboxes.domainId, ownedDomainIds)),
-		db.select({ domainId: mailboxAliases.domainId, localPart: mailboxAliases.localPart }).from(mailboxAliases).where(inArray(mailboxAliases.domainId, ownedDomainIds)),
+		db.select({ domainId: mailboxes.domainId, localPart: mailboxes.localPart }).from(mailboxes).where(inArray(mailboxes.domainId, targetDomainIds)),
+		db.select({ domainId: mailboxAliases.domainId, localPart: mailboxAliases.localPart }).from(mailboxAliases).where(inArray(mailboxAliases.domainId, targetDomainIds)),
 	]);
 	if ([...existingMailboxes, ...existingAliases].some((address) => seen.has(`${normalizeRecipientLocalPart(address.localPart)}@${address.domainId}`))) {
 		return NextResponse.json({ error: "An email address is already assigned to a mailbox or alias" }, { status: 409 });
@@ -70,9 +72,13 @@ export async function createAccountResponse(env: CloudflareEnv, actor: AccountAd
 	const changes: CfEmailRoutingRuleChange[] = [];
 	let inserted = false;
 	try {
+		const isNewAdmin = input.role === "admin";
 		const accountInsert = db.insert(users).values({
 			id: userId, email, passwordHash: hashPassword(input.password), name: username,
 			role: input.role, createdByUserId: adminUserId, remoteContentMode: "ask",
+			canManageMailboxes: isNewAdmin,
+			canManageDomains: isNewAdmin,
+			canManageUsers: isNewAdmin,
 		}).returning();
 		const mailboxInsert = db.insert(mailboxes).values(mailbox);
 		// Seven bound columns per alias — the four fields below plus the

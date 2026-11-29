@@ -48,6 +48,7 @@ type DomainAdminActor = {
 	id: string;
 	canManageMailboxes: boolean;
 	createdByUserId: string | null;
+	isPrimaryAdmin?: boolean;
 };
 
 /**
@@ -63,6 +64,10 @@ export function domainOwnerIdsForAdmin(actor: DomainAdminActor): string[] {
 }
 
 export async function getDomainForAdmin(db: Db, actor: DomainAdminActor, domainId: string) {
+	if (actor.isPrimaryAdmin) {
+		const [domain] = await db.select().from(domains).where(eq(domains.id, domainId)).limit(1);
+		return domain ?? null;
+	}
 	const [domain] = await db
 		.select()
 		.from(domains)

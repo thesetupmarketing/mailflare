@@ -67,6 +67,9 @@ export default function MailboxesPage() {
 		if (createOpen) {
 			setDisplayName(displayName || accountUserName?.trim() || "");
 			setOwnerUserId(ownerUserId || accountUserId || "");
+			if (!domainId && domains.data?.domains?.[0]?.id) {
+				setDomainId(domains.data.domains[0].id);
+			}
 		}
 	}
 
@@ -247,6 +250,11 @@ export default function MailboxesPage() {
 							</div>
 							{create.isError && (
 								<p role="alert" className="text-sm text-red-600">{(create.error as Error).message}</p>
+							)}
+							{!domains.isLoading && (domains.data?.domains ?? []).length === 0 && (
+								<p className="rounded-xl bg-amber-50 px-3 py-2 text-xs text-amber-800">
+									No domains available yet. <Link href="/domains" className="font-semibold underline">Add a domain</Link> first to create mailboxes.
+								</p>
 							)}
 							<Button
 								onClick={() => create.mutate()}
