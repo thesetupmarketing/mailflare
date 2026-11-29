@@ -1,7 +1,7 @@
 "use client";
 
-import { useState } from "react";
-import { Building2, Check, CreditCard, Download, ExternalLink, ShieldCheck, Sparkles, Users, AlertCircle } from "@/components/icons";
+import { useEffect, useState } from "react";
+import { Building2, Check, CreditCard, Download, Sparkles } from "@/components/icons";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -9,35 +9,103 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, Di
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
+type PlanId = "starter" | "pro" | "team";
+
+type SavedBilling = {
+	plan: PlanId;
+	cycle: "monthly" | "yearly";
+	cardLast4?: string;
+	cardExp?: string;
+};
+
 export function CompanyBillingClient({
 	userEmail = "",
 }: {
 	userEmail?: string;
 }) {
+	const domainName = userEmail.split("@")[1] || "yourcompany.com";
+	const storageKey = `qurexmail:billing:${domainName}`;
+
+	const [currentPlan, setCurrentPlan] = useState<PlanId>("starter");
 	const [cycle, setCycle] = useState<"monthly" | "yearly">("yearly");
+	const [cardLast4, setCardLast4] = useState<string | null>(null);
+	const [cardExp, setCardExp] = useState<string | null>(null);
+
 	const [cardModalOpen, setCardModalOpen] = useState(false);
-	const [cardNumber, setCardNumber] = useState("•••• •••• •••• 4242");
-	const [cardExp, setCardExp] = useState("12/28");
-	const [cardCvc, setCardCvc] = useState("•••");
+	const [cardNumber, setCardNumber] = useState("");
+	const [cardExpInput, setCardExpInput] = useState("");
+	const [cardCvc, setCardCvc] = useState("");
 	const [cardSaved, setCardSaved] = useState(false);
 
-	const domainName = userEmail.split("@")[1] || "yourcompany.com";
+	const [checkoutPlan, setCheckoutPlan] = useState<"pro" | "team" | null>(null);
+
+	useEffect(() => {
+		try {
+			const raw = window.localStorage.getItem(storageKey);
+			if (!raw) return;
+			const parsed = JSON.parse(raw) as SavedBilling;
+			if (parsed.plan === "starter" || parsed.plan === "pro" || parsed.plan === "team") {
+				setCurrentPlan(parsed.plan);
+			}
+			if (parsed.cycle === "monthly" || parsed.cycle === "yearly") {
+				setCycle(parsed.cycle);
+			}
+			if (parsed.cardLast4) setCardLast4(parsed.cardLast4);
+			if (parsed.cardExp) setCardExp(parsed.cardExp);
+		} catch {
+			// Ignore malformed storage
+		}
+	}, [storageKey]);
+
+	function persistBilling(next: SavedBilling) {
+		try {
+			window.localStorage.setItem(storageKey, JSON.stringify(next));
+		} catch {
+			// Ignore storage errors
+		}
+	}
 
 	const handleSaveCard = (e: React.FormEvent) => {
 		e.preventDefault();
+		const digits = cardNumber.replace(/\D/g, "");
+		const last4 = digits.slice(-4) || "0000";
+		setCardLast4(last4);
+		setCardExp(cardExpInput || "12/28");
+		persistBilling({ plan: currentPlan, cycle, cardLast4: last4, cardExp: cardExpInput || "12/28" });
 		setCardSaved(true);
 		setTimeout(() => {
 			setCardSaved(false);
 			setCardModalOpen(false);
-		}, 1500);
+		}, 1000);
+	};
+
+	const handleConfirmPlan = (e: React.FormEvent) => {
+		e.preventDefault();
+		if (!checkoutPlan) return;
+		let nextLast4 = cardLast4;
+		let nextExp = cardExp;
+		if (cardNumber.trim()) {
+			const digits = cardNumber.replace(/\D/g, "");
+			nextLast4 = digits.slice(-4) || "0000";
+			nextExp = cardExpInput || "12/28";
+			setCardLast4(nextLast4);
+			setCardExp(nextExp);
+		}
+		setCurrentPlan(checkoutPlan);
+		persistBilling({
+			plan: checkoutPlan,
+			cycle,
+			...(nextLast4 ? { cardLast4: nextLast4, cardExp: nextExp ?? undefined } : {}),
+		});
+		setCheckoutPlan(null);
 	};
 
 	const plans = [
 		{
-			id: "pro",
+			id: "pro" as const,
 			name: "Pro Business",
 			icon: Sparkles,
-			description: "Everything a small business needs for custom professional email on your domain.",
+			description: "Everything a growing business needs for custom professional email on your domain.",
 			price: cycle === "monthly" ? 19 : 190,
 			originalPrice: cycle === "monthly" ? 29 : 249,
 			periodLabel: cycle === "monthly" ? "/ month" : "/ year",
@@ -45,20 +113,18 @@ export function CompanyBillingClient({
 			features: [
 				"1 Custom Domain (@" + domainName + ")",
 				"Up to 5 Employee User Mailboxes",
-				"Full Calendar & Contacts Sync",
+				"Full Calendar & Contacts Sync (CalDAV/CardDAV)",
 				"25 MB File Attachments",
-				"Anti-Spam & Deliverability Protection",
-				"iPhone, Android & Outlook IMAP/SMTP Access",
+				"Anti-Spam & DMARC Deliverability Protection",
+				"Outlook, Apple Mail & Mobile IMAP/SMTP Access",
 			],
-			checkoutUrl: cycle === "monthly" ? "https://buy.stripe.com/test_pro_monthly" : "https://buy.stripe.com/test_pro_yearly",
-			buttonText: "Upgrade to Pro",
 			popular: false,
 		},
 		{
-			id: "team",
+			id: "team" as const,
 			name: "Team Enterprise",
 			icon: Building2,
-			description: "Full collaboration suite with unlimited domains, shared inboxes, and custom branding.",
+			description: "Full collaboration suite with unlimited domains, shared team inboxes, and priority SLA.",
 			price: cycle === "monthly" ? 49 : 490,
 			originalPrice: cycle === "monthly" ? 69 : 590,
 			periodLabel: cycle === "monthly" ? "/ month" : "/ year",
@@ -67,20 +133,32 @@ export function CompanyBillingClient({
 				"Unlimited Custom Domains",
 				"Unlimited Employee User Mailboxes",
 				"Shared Team Inboxes (sales@, support@)",
-				"Custom Logo & White-Label Branding",
+				"2FA, FIDO2 Passkeys & Organization Security Hub",
 				"Centralized Employee Account Administration",
 				"Advanced Email Routing & Forwarding Rules",
 				"Priority Business SLA Support",
 			],
-			checkoutUrl: cycle === "monthly" ? "https://buy.stripe.com/test_team_monthly" : "https://buy.stripe.com/test_team_yearly",
-			buttonText: "Upgrade to Team",
 			popular: true,
 		},
 	];
 
+	const planLabel =
+		currentPlan === "team"
+			? "Team Enterprise"
+			: currentPlan === "pro"
+				? "Pro Business"
+				: "Starter (No Paid Plan Selected)";
+
+	const seatSummary =
+		currentPlan === "team"
+			? "Unlimited Seats"
+			: currentPlan === "pro"
+				? "Up to 5 Employee Seats"
+				: "1 Included Seat (Select a plan to expand)";
+
 	return (
 		<div className="space-y-8">
-			{/* Google Workspace / M365 Current Subscription Overview Card */}
+			{/* Current Subscription Overview Card */}
 			<Card className="rounded-3xl border border-neutral-200/80 bg-white p-6 shadow-sm">
 				<div className="flex flex-col gap-6 lg:flex-row lg:items-center lg:justify-between">
 					<div className="space-y-3">
@@ -89,58 +167,75 @@ export function CompanyBillingClient({
 								<Building2 className="h-6 w-6" />
 							</span>
 							<div>
-								<div className="flex items-center gap-2">
-									<h2 className="text-xl font-bold text-neutral-900">Current Plan: Team Plan</h2>
-									<Badge className="bg-green-100 text-green-800 hover:bg-green-100 border-green-200">
-										● Active & In Good Standing
-									</Badge>
+								<div className="flex flex-wrap items-center gap-2">
+									<h2 className="text-xl font-bold text-neutral-900">Current Plan: {planLabel}</h2>
+									{currentPlan === "starter" ? (
+										<Badge className="bg-amber-100 text-amber-900 hover:bg-amber-100 border-amber-200">
+											Select a Plan Below
+										</Badge>
+									) : (
+										<Badge className="bg-green-100 text-green-800 hover:bg-green-100 border-green-200">
+											● Active ({cycle === "yearly" ? "Yearly" : "Monthly"})
+										</Badge>
+									)}
 								</div>
 								<p className="text-sm text-neutral-500 font-mono">Organization Domain: @{domainName}</p>
 							</div>
 						</div>
 
-						{/* Seat Quota Indicator */}
 						<div className="pt-2">
 							<div className="flex items-center justify-between text-xs font-semibold text-neutral-700 mb-1.5">
-								<span>Assigned User Seats</span>
-								<span>Unlimited Available</span>
+								<span>Seat Allowance</span>
+								<span>{seatSummary}</span>
 							</div>
 							<div className="h-2 w-full max-w-md rounded-full bg-neutral-100 overflow-hidden">
-								<div className="h-full w-1/4 rounded-full bg-blue-600" />
+								<div
+									className={`h-full rounded-full ${currentPlan === "starter" ? "w-1/6 bg-amber-500" : "w-1/3 bg-blue-600"}`}
+								/>
 							</div>
 							<p className="mt-1 text-xs text-neutral-500">
-								You have full administrative privileges to add and manage employee mailboxes.
+								{currentPlan === "starter"
+									? "Choose Pro Business or Team Enterprise below based on your organization's seat and domain needs."
+									: "Your organization plan is active. You can upgrade or switch billing cycles anytime."}
 							</p>
 						</div>
 					</div>
 
-					{/* Payment Method & CC Access */}
+					{/* Payment Method */}
 					<div className="flex flex-col gap-3 rounded-2xl border border-neutral-100 bg-neutral-50/80 p-5 min-w-[280px]">
 						<div className="flex items-center justify-between">
 							<span className="text-xs font-semibold uppercase tracking-wider text-neutral-500">Payment Method</span>
-							<span className="text-xs font-medium text-green-700">Auto-Renew Enabled</span>
-						</div>
-						<div className="flex items-center gap-3">
-							<span className="flex h-9 w-12 items-center justify-center rounded-md bg-neutral-900 text-white font-bold text-xs">
-								VISA
+							<span className="text-xs font-medium text-neutral-600">
+								{cardLast4 ? "Card on file" : "Not configured"}
 							</span>
-							<div>
-								<p className="text-sm font-semibold text-neutral-800">Visa ending in 4242</p>
-								<p className="text-xs text-neutral-500">Expires 12/28</p>
-							</div>
 						</div>
+						{cardLast4 ? (
+							<div className="flex items-center gap-3">
+								<span className="flex h-9 w-12 items-center justify-center rounded-md bg-neutral-900 text-white font-bold text-xs">
+									CARD
+								</span>
+								<div>
+									<p className="text-sm font-semibold text-neutral-800">Card ending in {cardLast4}</p>
+									<p className="text-xs text-neutral-500">Expires {cardExp}</p>
+								</div>
+							</div>
+						) : (
+							<p className="text-xs text-neutral-500">
+								No payment card saved yet. Add a card when selecting your plan.
+							</p>
+						)}
 						<div className="flex gap-2 pt-1">
 							<Dialog open={cardModalOpen} onOpenChange={setCardModalOpen}>
 								<DialogTrigger asChild>
 									<Button variant="outline" size="sm" className="rounded-xl flex-1 text-xs">
-										<CreditCard className="mr-1.5 h-3.5 w-3.5" /> Update Card
+										<CreditCard className="mr-1.5 h-3.5 w-3.5" /> {cardLast4 ? "Update Card" : "Add Card"}
 									</Button>
 								</DialogTrigger>
 								<DialogContent className="rounded-3xl sm:max-w-md">
 									<DialogHeader>
-										<DialogTitle>Update Credit Card</DialogTitle>
+										<DialogTitle>{cardLast4 ? "Update Payment Card" : "Add Payment Card"}</DialogTitle>
 										<DialogDescription>
-											Enter the credit card details for your company's domain subscription.
+											Enter the payment card for @{domainName}&apos;s subscription.
 										</DialogDescription>
 									</DialogHeader>
 									<form onSubmit={handleSaveCard} className="space-y-4 pt-4">
@@ -159,8 +254,8 @@ export function CompanyBillingClient({
 												<Label htmlFor="cc-exp">Expiration</Label>
 												<Input
 													id="cc-exp"
-													value={cardExp}
-													onChange={(e) => setCardExp(e.target.value)}
+													value={cardExpInput}
+													onChange={(e) => setCardExpInput(e.target.value)}
 													placeholder="MM/YY"
 													required
 												/>
@@ -178,11 +273,11 @@ export function CompanyBillingClient({
 										</div>
 										{cardSaved && (
 											<p className="text-sm font-medium text-green-700">
-												✓ Payment method updated successfully!
+												✓ Payment method saved successfully!
 											</p>
 										)}
 										<Button type="submit" className="w-full rounded-2xl">
-											Save Credit Card
+											Save Payment Card
 										</Button>
 									</form>
 								</DialogContent>
@@ -196,12 +291,12 @@ export function CompanyBillingClient({
 				</div>
 			</Card>
 
-			{/* Upgrade & Change Subscription Section */}
+			{/* Choose Subscription Tier */}
 			<div className="space-y-6">
 				<div className="text-center">
-					<h3 className="text-xl font-bold text-neutral-900">Choose Your Subscription Tier</h3>
+					<h3 className="text-xl font-bold text-neutral-900">Choose Your Organization Plan</h3>
 					<p className="mt-1 text-sm text-neutral-500">
-						Upgrade or switch your company's plan at any time. Changes apply automatically to your domain.
+						Select the plan that fits your team size and domain needs. You can upgrade or switch anytime.
 					</p>
 
 					{/* Billing Cycle Switch */}
@@ -238,18 +333,27 @@ export function CompanyBillingClient({
 				<div className="grid gap-6 md:grid-cols-2">
 					{plans.map((plan) => {
 						const Icon = plan.icon;
+						const isSelected = currentPlan === plan.id;
 						return (
 							<Card
 								key={plan.id}
 								className={`relative flex flex-col rounded-3xl border bg-white p-6 transition-all ${
-									plan.popular ? "border-blue-600 shadow-lg ring-1 ring-blue-600" : "border-neutral-200 shadow-sm"
+									isSelected
+										? "border-emerald-600 shadow-lg ring-1 ring-emerald-600"
+										: plan.popular
+											? "border-blue-600 shadow-lg ring-1 ring-blue-600"
+											: "border-neutral-200 shadow-sm"
 								}`}
 							>
-								{plan.popular && (
+								{isSelected ? (
+									<span className="absolute -top-3 right-6 rounded-full bg-emerald-600 px-3 py-1 text-xs font-semibold text-white shadow-sm">
+										Current Plan
+									</span>
+								) : plan.popular ? (
 									<span className="absolute -top-3 right-6 rounded-full bg-blue-600 px-3 py-1 text-xs font-semibold text-white shadow-sm">
 										Recommended
 									</span>
-								)}
+								) : null}
 								<CardHeader className="space-y-4 py-0">
 									<div className="flex items-center justify-between">
 										<span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-blue-50 text-blue-600">
@@ -288,18 +392,19 @@ export function CompanyBillingClient({
 									</div>
 
 									<Button
-										asChild
+										type="button"
 										size="lg"
+										disabled={isSelected}
+										onClick={() => setCheckoutPlan(plan.id)}
 										className={`w-full rounded-2xl font-semibold ${
-											plan.popular
-												? "bg-blue-600 text-white hover:bg-blue-700 shadow-md"
-												: "bg-neutral-900 text-white hover:bg-neutral-800"
+											isSelected
+												? "bg-emerald-600 text-white opacity-90"
+												: plan.popular
+													? "bg-blue-600 text-white hover:bg-blue-700 shadow-md"
+													: "bg-neutral-900 text-white hover:bg-neutral-800"
 										}`}
 									>
-										<a href={plan.checkoutUrl} target="_blank" rel="noopener noreferrer">
-											{plan.buttonText}
-											<ExternalLink className="ml-2 h-4 w-4" />
-										</a>
+										{isSelected ? "Active Plan" : `Select ${plan.name}`}
 									</Button>
 								</CardContent>
 							</Card>
@@ -307,6 +412,73 @@ export function CompanyBillingClient({
 					})}
 				</div>
 			</div>
+
+			{/* Plan Checkout / Selection Modal */}
+			<Dialog open={checkoutPlan !== null} onOpenChange={(open) => !open && setCheckoutPlan(null)}>
+				<DialogContent className="rounded-3xl sm:max-w-md">
+					<DialogHeader>
+						<DialogTitle>
+							Confirm {checkoutPlan === "team" ? "Team Enterprise" : "Pro Business"} Plan
+						</DialogTitle>
+						<DialogDescription>
+							Activate this plan for @{domainName} ({cycle === "yearly" ? "Yearly Billing" : "Monthly Billing"}).
+						</DialogDescription>
+					</DialogHeader>
+					<form onSubmit={handleConfirmPlan} className="space-y-4 pt-2">
+						<div className="rounded-2xl bg-neutral-50 p-4 text-sm">
+							<div className="flex items-center justify-between font-semibold text-neutral-900">
+								<span>{checkoutPlan === "team" ? "Team Enterprise" : "Pro Business"}</span>
+								<span>
+									${checkoutPlan === "team" ? (cycle === "monthly" ? 49 : 490) : (cycle === "monthly" ? 19 : 190)}
+									{cycle === "monthly" ? "/mo" : "/yr"}
+								</span>
+							</div>
+							<p className="mt-1 text-xs text-neutral-500">Organization: @{domainName}</p>
+						</div>
+
+						{!cardLast4 && (
+							<>
+								<div className="space-y-2">
+									<Label htmlFor="checkout-cc">Card Number</Label>
+									<Input
+										id="checkout-cc"
+										value={cardNumber}
+										onChange={(e) => setCardNumber(e.target.value)}
+										placeholder="4242 4242 4242 4242"
+										required
+									/>
+								</div>
+								<div className="grid grid-cols-2 gap-4">
+									<div className="space-y-2">
+										<Label htmlFor="checkout-exp">Expiration</Label>
+										<Input
+											id="checkout-exp"
+											value={cardExpInput}
+											onChange={(e) => setCardExpInput(e.target.value)}
+											placeholder="MM/YY"
+											required
+										/>
+									</div>
+									<div className="space-y-2">
+										<Label htmlFor="checkout-cvc">CVC</Label>
+										<Input
+											id="checkout-cvc"
+											value={cardCvc}
+											onChange={(e) => setCardCvc(e.target.value)}
+											placeholder="CVC"
+											required
+										/>
+									</div>
+								</div>
+							</>
+						)}
+
+						<Button type="submit" className="w-full rounded-2xl bg-blue-600 hover:bg-blue-700 text-white">
+							Confirm & Activate Plan
+						</Button>
+					</form>
+				</DialogContent>
+			</Dialog>
 		</div>
 	);
 }
