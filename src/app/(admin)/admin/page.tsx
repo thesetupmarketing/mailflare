@@ -216,6 +216,14 @@ export default function AdminSettingsPage() {
 			accent: "bg-sky-50 text-sky-600 group-hover:bg-sky-600 group-hover:text-white",
 		},
 		{
+			href: "/meet",
+			title: "QurexMeeting (Video & Live Translate)",
+			description: "Launch HD video meetings with real-time speech-to-speech & caption translation.",
+			icon: Sparkles,
+			category: "automation",
+			accent: "bg-blue-50 text-blue-600 group-hover:bg-blue-600 group-hover:text-white",
+		},
+		{
 			href: "/licenses",
 			title: "Plan, Seats & Billing",
 			description: "Manage subscription tier, add employee seats, update cards, and download invoices.",
@@ -371,6 +379,13 @@ export default function AdminSettingsPage() {
 					</div>
 
 					<div className="flex flex-wrap items-center gap-2.5">
+						<Link
+							href="/meet"
+							className="inline-flex items-center gap-2 rounded-full border border-blue-200 bg-blue-50/70 px-4 py-2.5 text-sm font-medium text-blue-700 transition hover:bg-blue-100"
+						>
+							<Sparkles className="h-4 w-4 text-blue-600" />
+							QurexMeeting
+						</Link>
 						<Link
 							href="/inbox"
 							className="inline-flex items-center gap-2 rounded-full border border-neutral-200 bg-white px-4 py-2.5 text-sm font-medium text-neutral-700 transition hover:bg-neutral-50"
