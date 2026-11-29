@@ -110,7 +110,7 @@ export default function MeetRoomPage() {
 	const [spokenLang, setSpokenLang] = useState(() => searchParams.get("speak") || "en");
 	const [targetLang, setTargetLang] = useState(() => searchParams.get("out") || "ar");
 	const [captionsEnabled, setCaptionsEnabled] = useState(true);
-	const [ttsEnabled, setTtsEnabled] = useState(false);
+	const [ttsEnabled, setTtsEnabled] = useState(true);
 
 	const [muted, setMuted] = useState(false);
 	const [cameraOff, setCameraOff] = useState(false);
@@ -350,8 +350,16 @@ export default function MeetRoomPage() {
 				const latest = updated[updated.length - 1];
 				if (latest.peerId !== peerId && !spokenCaptionIdsRef.current.has(latest.id) && latest.translatedText) {
 					spokenCaptionIdsRef.current.add(latest.id);
+					const locale = getSpeechLocale(targetLang);
+					const base = targetLang.toLowerCase().split("-")[0];
+					const voices = window.speechSynthesis.getVoices();
+					const matchedVoice =
+						voices.find((v) => v.lang.toLowerCase() === locale.toLowerCase()) ||
+						voices.find((v) => v.lang.toLowerCase().startsWith(base));
 					const utter = new SpeechSynthesisUtterance(latest.translatedText);
-					utter.lang = getSpeechLocale(targetLang);
+					utter.lang = matchedVoice?.lang || locale;
+					if (matchedVoice) utter.voice = matchedVoice;
+					utter.rate = 1.05;
 					window.speechSynthesis.speak(utter);
 				}
 			}
@@ -412,7 +420,7 @@ export default function MeetRoomPage() {
 		}
 
 		void tick("join");
-		const timer = setInterval(() => void tick("heartbeat"), 2500);
+		const timer = setInterval(() => void tick("heartbeat"), 1200);
 		return () => {
 			active = false;
 			clearInterval(timer);
@@ -886,30 +894,13 @@ export default function MeetRoomPage() {
 						))}
 					</div>
 
-					{/* Live Translated Subtitle Bar */}
-					{captionsEnabled && (
-						<div className="mx-auto mt-4 w-full max-w-3xl rounded-2xl border border-neutral-800 bg-black/80 px-5 py-3 backdrop-blur-md">
-							<div className="flex items-center justify-between text-[11px] text-neutral-400 mb-1">
-								<span>Live Translation ({getLanguageLabel(targetLang)})</span>
-								{!speechSupported && (
-									<span className="text-amber-400">Use side box to translate live text</span>
-								)}
-							</div>
-							{latestCaption ? (
-								<div className="space-y-0.5">
-									<p className="text-base font-semibold text-white">
-										<span className="text-blue-400">{latestCaption.speakerName}: </span>
-										{latestCaption.translatedText || latestCaption.text}
-									</p>
-									{latestCaption.translatedText && latestCaption.translatedText !== latestCaption.text && (
-										<p className="text-xs text-neutral-400">Original: {latestCaption.text}</p>
-									)}
-								</div>
-							) : (
-								<p className="text-sm text-neutral-500">
-									Speak into your mic or type in the Live Translation box to broadcast translated captions...
-								</p>
-							)}
+					{/* Live Voice Translation Status Pill */}
+					{ttsEnabled && (
+						<div className="mx-auto mt-3 flex w-fit items-center gap-2 rounded-full border border-emerald-500/40 bg-emerald-950/70 px-4 py-1.5 text-xs font-medium text-emerald-200 backdrop-blur-md">
+							<span className="h-2 w-2 rounded-full bg-emerald-400 animate-pulse" />
+							<span>
+								Live Voice Translation Active: {getLanguageLabel(spokenLang).split(" ")[0]} → {getLanguageLabel(targetLang).split(" ")[0]}
+							</span>
 						</div>
 					)}
 				</div>
