@@ -41,7 +41,11 @@ export function AppsMenu({ user }: AppsMenuProps) {
 							onClick={() => setOpen(false)}
 							className="flex items-center gap-3 rounded-xl px-3 py-2 text-sm font-medium text-neutral-700 hover:bg-[#f2f6fc]"
 						>
-							<Icon size={18} className="text-neutral-600" />
+							{href === "/meet" ? (
+								<img src="/qurexmeeting-logo.jpg" alt="QurexMeeting" className="h-[18px] w-[18px] rounded object-contain bg-white" />
+							) : (
+								<Icon size={18} className="text-neutral-600" />
+							)}
 							{label}
 						</Link>
 					))}

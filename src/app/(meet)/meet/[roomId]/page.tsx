@@ -459,9 +459,11 @@ function MeetingRoomContent() {
 			{/* Top Header */}
 			<header className="flex flex-wrap items-center justify-between gap-3 border-b border-neutral-800 px-4 py-3 md:px-6">
 				<div className="flex items-center gap-3">
-					<span className="flex h-9 w-9 items-center justify-center rounded-xl bg-blue-600 text-white font-bold text-sm">
-						Q
-					</span>
+					<img
+						src="/qurexmeeting-logo.jpg"
+						alt="QurexMeeting"
+						className="h-9 w-9 rounded-xl object-contain bg-white p-0.5"
+					/>
 					<div>
 						<div className="flex items-center gap-2">
 							<h1 className="text-sm font-semibold">QurexMeeting</h1>

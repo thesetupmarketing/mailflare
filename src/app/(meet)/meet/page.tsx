@@ -71,12 +71,11 @@ function MeetLobbyContent() {
 				{/* Top Bar */}
 				<div className="flex flex-wrap items-center justify-between gap-4">
 					<div className="flex items-center gap-3">
-						<div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-blue-600 text-white shadow-sm">
-							<svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-								<path d="m22 8-6 4 6 4V8Z" />
-								<rect width="14" height="12" x="2" y="6" rx="2" ry="2" />
-							</svg>
-						</div>
+						<img
+							src="/qurexmeeting-logo.jpg"
+							alt="QurexMeeting"
+							className="h-11 w-11 rounded-2xl object-contain bg-white p-1 shadow-sm border border-neutral-200/80"
+						/>
 						<div>
 							<h1 className="text-xl font-bold text-neutral-900">QurexMeeting</h1>
 							<p className="text-xs text-neutral-500">HD Video Conferencing with Live AI Speech Translation</p>
