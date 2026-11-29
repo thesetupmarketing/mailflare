@@ -38,6 +38,7 @@ export async function createAccountResponse(env: CloudflareEnv, actor: AccountAd
 		? await db.select().from(domains)
 		: await db.select().from(domains).where(inArray(domains.userId, domainOwnerIds));
 	const byId = new Map(ownedDomains.map((domain) => [domain.id, domain]));
+	byId.set(primaryDomain.id, primaryDomain);
 	const seen = new Set<string>();
 	for (const [index, address] of requested.entries()) {
 		const domain = byId.get(address.domainId);

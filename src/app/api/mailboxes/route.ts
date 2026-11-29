@@ -64,9 +64,13 @@ export async function POST(request: Request) {
 		.from(domains)
 		.where(eq(domains.id, parsed.data.domainId))
 		.limit(1);
+	const [hasMailboxOnDomain] = domain && !user.isPrimaryAdmin
+		? await db.select({ id: mailboxes.id }).from(mailboxes).where(and(eq(mailboxes.domainId, domain.id), eq(mailboxes.userId, user.id))).limit(1)
+		: [];
 	const canUseDomain = domain && (
 		user.isPrimaryAdmin ||
 		domain.userId === user.id ||
+		(user.role === "admin" && !!hasMailboxOnDomain) ||
 		(user.canManageMailboxes && !!user.createdByUserId && domain.userId === user.createdByUserId)
 	);
 	if (!canUseDomain) {

@@ -14,7 +14,7 @@ import { hasValidSessionMutationOrigin } from "@/lib/auth/origin";
 export async function GET(request: NextRequest) {
 	const env = getEnv();
 	const user = await requireUser(env, request);
-	const domains = await listUserDomains(env, domainListOwnerIds(user));
+	const domains = await listUserDomains(env, domainListOwnerIds(user), { userId: user.id, email: user.email });
 
 	const includeDns = request.nextUrl.searchParams.get("includeDns") === "true";
 
@@ -58,7 +58,7 @@ export async function GET(request: NextRequest) {
 export async function POST(request: Request) {
 	const env = getEnv();
 	const user = await requireUser(env, request);
-	if (!canManageDomains(user)) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+	if (user.role !== "admin" && !canManageDomains(user)) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 	if (!hasValidSessionMutationOrigin(request)) return NextResponse.json({ error: "Invalid origin" }, { status: 403 });
 	const parsed = addDomainSchema.safeParse(await request.json());
 	if (!parsed.success) {

@@ -1,4 +1,4 @@
-import { eq, and, ne, inArray } from "drizzle-orm";
+import { eq, and, ne, inArray, or } from "drizzle-orm";
 import { getDb } from "@/db";
 import { domains, mailboxes } from "@/db/schema";
 import { ensureMailboxDomainRouting } from "@/lib/mailboxes/domain-addresses";
@@ -35,13 +35,30 @@ export type DomainDnsView = {
 	sendingSubdomain?: { name: string; tag: string };
 };
 
-export async function listUserDomains(env: CloudflareEnv, userIds: string | string[] | "all") {
+export async function listUserDomains(env: CloudflareEnv, userIds: string | string[] | "all", extra?: { userId?: string; email?: string }) {
 	const db = getDb(env);
 	if (userIds === "all") {
 		return db.select().from(domains);
 	}
 	const ids = Array.isArray(userIds) ? userIds : [userIds];
-	return db.select().from(domains).where(ids.length === 1 ? eq(domains.userId, ids[0]) : inArray(domains.userId, ids));
+	const ownerCondition = ids.length === 1 ? eq(domains.userId, ids[0]) : inArray(domains.userId, ids);
+	if (!extra?.userId) {
+		return db.select().from(domains).where(ownerCondition);
+	}
+	const mailboxDomainRows = await db
+		.select({ domainId: mailboxes.domainId })
+		.from(mailboxes)
+		.where(eq(mailboxes.userId, extra.userId));
+	const mailboxDomainIds = Array.from(new Set(mailboxDomainRows.map((r) => r.domainId)));
+	const emailHost = extra.email?.split("@")[1]?.toLowerCase().trim();
+	const conditions = [ownerCondition];
+	if (mailboxDomainIds.length > 0) {
+		conditions.push(inArray(domains.id, mailboxDomainIds));
+	}
+	if (emailHost) {
+		conditions.push(eq(domains.hostname, emailHost));
+	}
+	return db.select().from(domains).where(conditions.length === 1 ? conditions[0] : or(...conditions));
 }
 
 export async function addDomainForUser(
@@ -269,12 +286,19 @@ export async function removeDomainForUser(
 
 export async function getDomainForUser(env: CloudflareEnv, userId: string, domainId: string, isPrimaryAdmin = false) {
 	const db = getDb(env);
-	const [domain] = await db
-		.select()
-		.from(domains)
-		.where(isPrimaryAdmin ? eq(domains.id, domainId) : and(eq(domains.id, domainId), eq(domains.userId, userId)))
+	if (isPrimaryAdmin) {
+		const [domain] = await db.select().from(domains).where(eq(domains.id, domainId)).limit(1);
+		return domain ?? null;
+	}
+	const [domain] = await db.select().from(domains).where(eq(domains.id, domainId)).limit(1);
+	if (!domain) return null;
+	if (domain.userId === userId) return domain;
+	const [mailbox] = await db
+		.select({ id: mailboxes.id })
+		.from(mailboxes)
+		.where(and(eq(mailboxes.domainId, domainId), eq(mailboxes.userId, userId)))
 		.limit(1);
-	return domain ?? null;
+	return mailbox ? domain : null;
 }
 
 /**

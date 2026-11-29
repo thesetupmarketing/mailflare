@@ -68,12 +68,15 @@ export async function getDomainForAdmin(db: Db, actor: DomainAdminActor, domainI
 		const [domain] = await db.select().from(domains).where(eq(domains.id, domainId)).limit(1);
 		return domain ?? null;
 	}
-	const [domain] = await db
-		.select()
-		.from(domains)
-		.where(and(eq(domains.id, domainId), inArray(domains.userId, domainOwnerIdsForAdmin(actor))))
+	const [domain] = await db.select().from(domains).where(eq(domains.id, domainId)).limit(1);
+	if (!domain) return null;
+	if (domainOwnerIdsForAdmin(actor).includes(domain.userId)) return domain;
+	const [mailbox] = await db
+		.select({ id: mailboxes.id })
+		.from(mailboxes)
+		.where(and(eq(mailboxes.domainId, domainId), eq(mailboxes.userId, actor.id)))
 		.limit(1);
-	return domain ?? null;
+	return mailbox ? domain : null;
 }
 
 export async function getExistingMailbox(db: Db, domainId: string, localPart: string) {
