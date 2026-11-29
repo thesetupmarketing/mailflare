@@ -30,7 +30,7 @@ export function getSecurityHeaders(uploadSources: string[] = []) {
 		{ key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
 		{
 			key: "Permissions-Policy",
-			value: "camera=(), microphone=(), geolocation=(), payment=(), usb=()",
+			value: "camera=(self), microphone=(self), display-capture=(self), geolocation=(), payment=(), usb=()",
 		},
 	];
 }
