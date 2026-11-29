@@ -34,7 +34,8 @@ export async function POST(request: Request) {
 	}
 
 	const db = getDb(env);
-	const [user] = await db.select().from(users).where(eq(users.email, parsed.data.email)).limit(1);
+	const normalizedEmail = parsed.data.email.toLowerCase().trim();
+	const [user] = await db.select().from(users).where(eq(users.email, normalizedEmail)).limit(1);
 	// A passwordless account has no usable password; it still takes the same
 	// generic error so the response cannot be used to enumerate accounts.
 	if (!user || !verifyPassword(parsed.data.password, user.passwordHash)) {
@@ -43,7 +44,7 @@ export async function POST(request: Request) {
 	if (user.disabled || user.deletedAt) return authError("account_disabled", 403);
 
 	// The password is right but this account requires a second factor: hand
-	// back a short-lived challenge instead of a session.
+	// back a short-lived challenge instead of a session when at least one method is enrolled.
 	if (user.requireSecondFactor) {
 		const [passkeys, recoveryCodes] = await Promise.all([
 			countPasskeys(env, user.id),
@@ -54,11 +55,12 @@ export async function POST(request: Request) {
 			...(user.totpEnabled && user.totpSecret ? ["totp"] : []),
 			...(user.totpEnabled && recoveryCodes > 0 ? ["recovery"] : []),
 		];
-		if (methods.length === 0) return authError("verification_required", 409);
-		const challengeToken = await createLoginChallenge(env, user.id);
-		const pending = NextResponse.json({ ok: true, mfaRequired: true, challengeToken, methods });
-		pending.headers.set("Cache-Control", "no-store");
-		return pending;
+		if (methods.length > 0) {
+			const challengeToken = await createLoginChallenge(env, user.id);
+			const pending = NextResponse.json({ ok: true, mfaRequired: true, challengeToken, methods });
+			pending.headers.set("Cache-Control", "no-store");
+			return pending;
+		}
 	}
 
 	return completeLogin(env, request, user.id);
