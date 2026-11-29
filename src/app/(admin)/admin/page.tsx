@@ -51,6 +51,7 @@ export default function AdminSettingsPage() {
 		accountsCount: 0,
 		mfaActiveCount: 0,
 		domainsCount: 0,
+		pendingDomainsCount: 0,
 		mailboxesCount: 0,
 		primaryDomain: "",
 		seatLimit: null as number | null,
@@ -62,7 +63,7 @@ export default function AdminSettingsPage() {
 			try {
 				const [accountsRes, domainsRes, mailboxesRes] = await Promise.allSettled([
 					authFetch("/api/accounts").then((r) => r.json()),
-					authFetch("/api/domains").then((r) => r.json()),
+					authFetch("/api/domains?dnsStatus=true").then((r) => r.json()),
 					authFetch("/api/mailboxes?scope=admin").then((r) => r.json()),
 				]);
 
@@ -73,11 +74,15 @@ export default function AdminSettingsPage() {
 				const accountsList = Array.isArray(accountsData?.accounts) ? accountsData.accounts : [];
 				const domainsList = Array.isArray(domainsData?.domains) ? domainsData.domains : [];
 				const mailboxesList = Array.isArray(mailboxesData?.mailboxes) ? mailboxesData.mailboxes : [];
+				const pendingDomainsCount = domainsList.filter(
+					(d: { status?: string; dnsReady?: boolean }) => d.status !== "active" || d.dnsReady === false,
+				).length;
 
 				setStats({
 					accountsCount: accountsList.length,
 					mfaActiveCount: accountsList.filter((a: { mfaActive?: boolean }) => a.mfaActive).length,
 					domainsCount: domainsList.length,
+					pendingDomainsCount,
 					mailboxesCount: mailboxesList.length,
 					primaryDomain: domainsList[0]?.hostname || (user?.email ? user.email.split("@")[1] : "organization"),
 					seatLimit: accountsData?.seats?.limit ?? null,
@@ -329,7 +334,12 @@ export default function AdminSettingsPage() {
 
 	const setupSteps = [
 		{ label: "Organization Created", sub: "Admin account active", done: true, href: "/admin" },
-		{ label: "Domain Connected", sub: stats.domainsCount > 0 ? `${stats.primaryDomain} linked` : "Add your domain", done: stats.domainsCount > 0, href: "/domains" },
+		{
+			label: "Domain Verified",
+			sub: stats.domainsCount === 0 ? "Add your domain" : stats.pendingDomainsCount > 0 ? `${stats.primaryDomain} (DNS pending)` : `${stats.primaryDomain} verified`,
+			done: stats.domainsCount > 0 && stats.pendingDomainsCount === 0,
+			href: "/domains",
+		},
 		{ label: "Team Members", sub: stats.accountsCount > 1 ? `${stats.accountsCount} accounts active` : "Add your first user", done: stats.accountsCount > 1, href: "/accounts" },
 		{ label: "2FA Security", sub: stats.mfaActiveCount > 0 ? `${mfaPercentage}% enrolled` : "Protect accounts", done: stats.mfaActiveCount > 0, href: "/security" },
 	];
@@ -419,7 +429,15 @@ export default function AdminSettingsPage() {
 						<p className="mt-2 truncate text-2xl font-bold text-neutral-900">
 							{stats.loading ? "—" : isOwner ? stats.domainsCount : stats.primaryDomain}
 						</p>
-						<p className="mt-0.5 text-xs font-medium text-emerald-600">MX, SPF & DKIM DNS →</p>
+						<p className={`mt-0.5 text-xs font-medium ${stats.loading ? "text-neutral-400" : stats.domainsCount === 0 || stats.pendingDomainsCount > 0 ? "text-amber-600" : "text-emerald-600"}`}>
+							{stats.loading
+								? "Checking DNS..."
+								: stats.domainsCount === 0
+									? "No domain added →"
+									: stats.pendingDomainsCount > 0
+										? "DNS Setup Pending →"
+										: "MX, SPF & DKIM Verified →"}
+						</p>
 					</Link>
 
 					<Link href="/mailboxes" className="group rounded-2xl border border-neutral-200/70 bg-neutral-50/50 p-4 transition hover:border-indigo-300 hover:bg-indigo-50/30">
