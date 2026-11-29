@@ -20,7 +20,7 @@ import type { Account, AccountAliasDraft, AccountResponse, Domain } from "./type
 
 async function fetchAccounts(): Promise<AccountResponse> {
 	const response = await authFetch("/api/accounts");
-	const data = (await response.json()) as AccountResponse;
+	const data = (await response.json().catch(() => ({}))) as AccountResponse;
 	if (!response.ok) throw new Error(data.error ?? defaultTranslator("accounts.loadFailed"));
 	return data;
 }
@@ -83,7 +83,7 @@ export default function AccountsPage() {
 				headers: { "Content-Type": "application/json" },
 				body: JSON.stringify({ username, domainId, password, role, useAllDomains, aliases: aliases.map(({ domainId, localPart }) => ({ domainId, localPart })) }),
 			});
-			const data = (await response.json()) as AccountResponse;
+			const data = (await response.json().catch(() => ({}))) as AccountResponse;
 			if (!response.ok) throw new Error(typeof data.error === "string" ? data.error : t("accounts.checkDetails"));
 			setUsername("");
 			setPassword("");

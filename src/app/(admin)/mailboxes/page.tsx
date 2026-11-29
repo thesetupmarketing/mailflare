@@ -4,7 +4,7 @@ import { mobilePrimaryActionClass } from "@/components/page-header-utils";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Plus } from "@/components/icons";
 import { useLanguage } from "@/components/language-provider";
 import { Button } from "@/components/ui/button";
@@ -58,20 +58,8 @@ export default function MailboxesPage() {
 		},
 	});
 
-	// Prefill empty create fields with the signed-in account when the dialog opens or the account loads.
 	const accountUserId = account.data?.user?.id;
 	const accountUserName = account.data?.user?.name;
-	const [prefilledFor, setPrefilledFor] = useState({ accountUserId, accountUserName, createOpen });
-	if (prefilledFor.accountUserId !== accountUserId || prefilledFor.accountUserName !== accountUserName || prefilledFor.createOpen !== createOpen) {
-		setPrefilledFor({ accountUserId, accountUserName, createOpen });
-		if (createOpen) {
-			setDisplayName(displayName || accountUserName?.trim() || "");
-			setOwnerUserId(ownerUserId || accountUserId || "");
-			if (!domainId && domains.data?.domains?.[0]?.id) {
-				setDomainId(domains.data.domains[0].id);
-			}
-		}
-	}
 
 	const accounts = useQuery({
 		queryKey: ["accounts", "mailbox-owners"],
@@ -87,15 +75,30 @@ export default function MailboxesPage() {
 		queryKey: ["domains"],
 		queryFn: async () => {
 			const res = await authFetch("/api/domains");
+			if (!res.ok) return { domains: [] as Domain[] };
 			return (await res.json()) as { domains: Domain[] };
 		},
 	});
+
+	useEffect(() => {
+		if (!createOpen) return;
+		if (!displayName && accountUserName?.trim()) {
+			setDisplayName(accountUserName.trim());
+		}
+		if (!ownerUserId && accountUserId) {
+			setOwnerUserId(accountUserId);
+		}
+		if (!domainId && domains.data?.domains?.[0]?.id) {
+			setDomainId(domains.data.domains[0].id);
+		}
+	}, [createOpen, accountUserId, accountUserName, domains.data?.domains, displayName, ownerUserId, domainId]);
 
 	const mailboxes = useQuery({
 		queryKey: ["mailboxes"],
 		queryFn: async () => {
 			const res = await authFetch("/api/mailboxes");
-			return (await res.json()) as MailboxesResponse;
+			if (!res.ok) return { mailboxes: [], canCreateShared: false } as MailboxesResponse;
+			return (await res.json().catch(() => ({ mailboxes: [] }))) as MailboxesResponse;
 		},
 	});
 
@@ -112,7 +115,7 @@ export default function MailboxesPage() {
 					type: mailboxType,
 				}),
 			});
-			const json = (await res.json()) as { id?: string; error?: string };
+			const json = (await res.json().catch(() => ({}))) as { id?: string; error?: string };
 			if (!res.ok) throw new Error(json.error ?? t("mailboxes.failed"));
 			setDisplayName("");
 			setLocalPart("");
