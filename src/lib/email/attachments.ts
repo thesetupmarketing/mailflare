@@ -54,13 +54,51 @@ export function sanitizeFilename(filename: string): string {
 	return `${truncateUtf8(normalized.slice(0, normalized.length - extension.length), MAX_FILENAME_BYTES - extension.length)}${extension}`;
 }
 
-/** Count and size checks for outgoing files against the administrator's limit (the 25 MB default when not given). */
+const BLOCKED_EXECUTABLE_EXTENSIONS = new Set([
+	".exe", ".bat", ".cmd", ".com", ".scr", ".pif", ".vbs", ".vbe",
+	".js", ".jse", ".wsf", ".wsh", ".ps1", ".msi", ".dll", ".hta",
+	".cpl", ".reg", ".jar", ".iso", ".img", ".lnk",
+]);
+
+const EICAR_SIGNATURE = "X5O!P%@AP[4\\PZX54(P^)7CC)7}$EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*";
+
+/** Built-in malware, executable, and EICAR virus signature scanner for outgoing attachments. */
+export function scanAttachmentForThreats(attachment: AttachmentContent): void {
+	const name = attachment.filename.trim().toLowerCase();
+	const dotIndex = name.lastIndexOf(".");
+	const ext = dotIndex >= 0 ? name.slice(dotIndex) : "";
+	if (ext && BLOCKED_EXECUTABLE_EXTENSIONS.has(ext)) {
+		throw new Error(`Attachment "${attachment.filename}" was blocked by virus & malware protection (${ext} executable/script files are not allowed).`);
+	}
+
+	const bytes = new Uint8Array(attachment.content);
+	// Block Windows PE (MZ) and Linux ELF binaries regardless of filename extension.
+	if (bytes.length >= 2 && bytes[0] === 0x4d && bytes[1] === 0x5a) {
+		throw new Error(`Attachment "${attachment.filename}" was blocked: executable binary content detected.`);
+	}
+	if (bytes.length >= 4 && bytes[0] === 0x7f && bytes[1] === 0x45 && bytes[2] === 0x4c && bytes[3] === 0x46) {
+		throw new Error(`Attachment "${attachment.filename}" was blocked: executable ELF binary detected.`);
+	}
+
+	// Check for EICAR antivirus test virus signature in text/small payloads.
+	if (bytes.length > 0 && bytes.length <= 1024 * 1024) {
+		const sample = new TextDecoder("utf-8", { fatal: false }).decode(bytes.subarray(0, 4096));
+		if (sample.includes(EICAR_SIGNATURE)) {
+			throw new Error(`Attachment "${attachment.filename}" was blocked: virus signature detected.`);
+		}
+	}
+}
+
+/** Count, size, and malware checks for outgoing files against the administrator's limit (the 25 MB default when not given). */
 export function validateAttachments(attachments: AttachmentContent[], maxMb = DEFAULT_OUTBOUND_ATTACHMENT_MAX_MB): void {
 	if (attachments.length > MAX_ATTACHMENT_COUNT) {
 		throw new Error(`A message can include at most ${MAX_ATTACHMENT_COUNT} attachments`);
 	}
 	const error = outgoingSizeError(attachments.map((attachment) => attachment.content.byteLength), maxMb);
 	if (error) throw new Error(error);
+	for (const attachment of attachments) {
+		scanAttachmentForThreats(attachment);
+	}
 }
 
 export async function storeMessageAttachments(

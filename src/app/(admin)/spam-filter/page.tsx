@@ -66,6 +66,15 @@ export default function SpamFilterSettingsPage() {
 		{loadError && <p role="alert" className="text-sm text-red-700">{loadError}</p>}
 		{settings && !settings.available && <p role="status" className="rounded-xl bg-amber-50 p-4 text-sm text-amber-800">{t("spamFilter.needsUpdate")}</p>}
 
+		<Card className="rounded-3xl border border-emerald-200 bg-emerald-50/70 p-6">
+			<CardHeader className="py-0">
+				<CardTitle className="text-emerald-950">Built-In Keyless Spam &amp; Virus Engine (Active)</CardTitle>
+				<CardDescription className="text-emerald-900/80">
+					No API key is required for core protection. QurexMail&apos;s own built-in engine automatically runs heuristic spam scoring, RDAP domain-age checks, global brand impersonation protection, and executable/virus attachment blocking. The external blocklists below are optional.
+				</CardDescription>
+			</CardHeader>
+		</Card>
+
 		<Card className="rounded-3xl border-0 bg-white p-6">
 			<CardHeader className="py-0"><CardTitle>{t("spamFilter.blocklists")}</CardTitle><CardDescription>{t("spamFilter.blocklistsHint")}</CardDescription></CardHeader>
 			<CardContent className="space-y-6 pt-6">

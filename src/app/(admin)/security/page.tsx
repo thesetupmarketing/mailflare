@@ -43,7 +43,7 @@ export default function OrganizationSecurityPage() {
 	const [loading, setLoading] = useState(true);
 
 	// Policy state
-	const [requireMfa, setRequireMfa] = useState(true);
+	const [requireMfa, setRequireMfa] = useState(false);
 	const [allowTotp, setAllowTotp] = useState(true);
 	const [allowPasskeys, setAllowPasskeys] = useState(true);
 	const [requireStepUp, setRequireStepUp] = useState(true);
