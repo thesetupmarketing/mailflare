@@ -1,6 +1,5 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { requireUser } from "@/lib/auth/cookies";
 import { getEnv } from "@/lib/cloudflare";
 
 const schema = z.object({
@@ -15,11 +14,6 @@ function baseLang(code: string): string {
 
 export async function POST(request: Request) {
 	const env = getEnv();
-	try {
-		await requireUser(env, request);
-	} catch {
-		return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-	}
 
 	const parsed = schema.safeParse(await request.json().catch(() => null));
 	if (!parsed.success) {

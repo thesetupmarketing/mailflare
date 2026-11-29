@@ -2,10 +2,11 @@
 
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { AuthGuard } from "@/components/auth/auth-guard";
 import { Check, Copy, Globe2, Send, Users } from "@/components/icons";
 import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { useCurrentUser } from "@/hooks/use-current-user";
 import { authFetch } from "@/lib/auth/client";
 import { getLanguageLabel, getSpeechLocale, MEET_LANGUAGES } from "@/lib/meet/languages";
@@ -14,11 +15,20 @@ type Participant = {
 	peerId: string;
 	userId: string;
 	name: string;
+	isHost?: boolean;
 	muted: boolean;
 	cameraOff: boolean;
 	screenSharing: boolean;
+	handRaised?: boolean;
 	spokenLang: string;
 	lastSeen: number;
+};
+
+type WaitingGuest = {
+	guestId: string;
+	name: string;
+	spokenLang: string;
+	requestedAt: number;
 };
 
 type CaptionItem = {
@@ -55,7 +65,7 @@ function RemoteVideoTile({ stream, participant }: { stream: MediaStream | undefi
 	}, [stream]);
 
 	return (
-		<div className="relative aspect-video overflow-hidden rounded-3xl bg-neutral-900 border border-neutral-800 flex items-center justify-center">
+		<div className="relative aspect-video overflow-hidden rounded-3xl bg-neutral-900 border border-neutral-800 flex items-center justify-center shadow-lg">
 			{stream && !participant.cameraOff ? (
 				<video ref={videoRef} autoPlay playsInline className="h-full w-full object-cover" />
 			) : (
@@ -66,16 +76,21 @@ function RemoteVideoTile({ stream, participant }: { stream: MediaStream | undefi
 					<span className="text-xs">{participant.cameraOff ? "Camera off" : "Connecting video..."}</span>
 				</div>
 			)}
-			<div className="absolute bottom-3 left-3 flex items-center gap-2 rounded-full bg-black/60 px-3 py-1 text-xs font-medium text-white backdrop-blur-sm">
+			{participant.handRaised && (
+				<span className="absolute top-3 right-3 rounded-full bg-amber-500 px-2.5 py-1 text-xs font-semibold text-black shadow">
+					✋ Hand Raised
+				</span>
+			)}
+			<div className="absolute bottom-3 left-3 flex items-center gap-2 rounded-full bg-black/65 px-3 py-1 text-xs font-medium text-white backdrop-blur-sm">
 				<span>{participant.name}</span>
 				<span className="text-neutral-300">• {getLanguageLabel(participant.spokenLang).split(" ")[0]}</span>
-				{participant.muted && <span className="text-red-400">Muted</span>}
+				{participant.muted && <span className="text-red-400">• Muted</span>}
 			</div>
 		</div>
 	);
 }
 
-function MeetingRoomContent() {
+export default function MeetRoomPage() {
 	const params = useParams<{ roomId: string }>();
 	const searchParams = useSearchParams();
 	const router = useRouter();
@@ -83,6 +98,14 @@ function MeetingRoomContent() {
 
 	const roomId = String(params?.roomId ?? "").toLowerCase();
 	const [peerId] = useState(() => `peer_${crypto.randomUUID().slice(0, 10)}`);
+
+	const [roomTitle, setRoomTitle] = useState("QurexMeeting");
+	const [hostName, setHostName] = useState("");
+	const [admitted, setAdmitted] = useState<boolean | null>(null);
+	const [denied, setDenied] = useState(false);
+	const [notFound, setNotFound] = useState(false);
+	const [guestName, setGuestName] = useState("");
+	const [waitingForHost, setWaitingForHost] = useState(false);
 
 	const [spokenLang, setSpokenLang] = useState(() => searchParams.get("speak") || "en");
 	const [targetLang, setTargetLang] = useState(() => searchParams.get("out") || "ar");
@@ -92,12 +115,15 @@ function MeetingRoomContent() {
 	const [muted, setMuted] = useState(false);
 	const [cameraOff, setCameraOff] = useState(false);
 	const [screenSharing, setScreenSharing] = useState(false);
+	const [handRaised, setHandRaised] = useState(false);
+	const [mediaNotice, setMediaNotice] = useState<string | null>(null);
 	const [copied, setCopied] = useState(false);
 	const [sideTab, setSideTab] = useState<"transcript" | "chat">("transcript");
 	const [chatInput, setChatInput] = useState("");
 	const [manualSpeakInput, setManualSpeakInput] = useState("");
 
 	const [participants, setParticipants] = useState<Participant[]>([]);
+	const [waitingGuests, setWaitingGuests] = useState<WaitingGuest[]>([]);
 	const [captions, setCaptions] = useState<CaptionItem[]>([]);
 	const [chat, setChat] = useState<ChatItem[]>([]);
 	const [remoteStreams, setRemoteStreams] = useState<Record<string, MediaStream>>({});
@@ -110,8 +136,76 @@ function MeetingRoomContent() {
 	const translatedCacheRef = useRef<Map<string, string>>(new Map());
 	const spokenCaptionIdsRef = useRef<Set<string>>(new Set());
 
-	// Initialize local camera + microphone
+	// Check room & admission status (supports both signed-in users and external guests)
 	useEffect(() => {
+		let active = true;
+		async function checkRoom() {
+			try {
+				const res = await fetch(`/api/meet/rooms?roomId=${encodeURIComponent(roomId)}&guestId=${encodeURIComponent(peerId)}`, {
+					cache: "no-store",
+				});
+				if (res.status === 404) {
+					if (active) setNotFound(true);
+					return;
+				}
+				const data = (await res.json()) as {
+					title?: string;
+					hostName?: string;
+					admitted?: boolean;
+					denied?: boolean;
+					waitingGuests?: WaitingGuest[];
+				};
+				if (!active) return;
+				if (data.title) setRoomTitle(data.title);
+				if (data.hostName) setHostName(data.hostName);
+				setAdmitted(!!data.admitted);
+				setDenied(!!data.denied);
+				if (data.waitingGuests) setWaitingGuests(data.waitingGuests);
+			} catch {
+				if (active) setNotFound(true);
+			}
+		}
+		void checkRoom();
+		return () => {
+			active = false;
+		};
+	}, [roomId, peerId]);
+
+	// Poll admission while guest is waiting
+	useEffect(() => {
+		if (!waitingForHost || admitted || denied) return;
+		const timer = setInterval(async () => {
+			try {
+				const res = await fetch("/api/meet/signal", {
+					method: "POST",
+					headers: { "Content-Type": "application/json" },
+					body: JSON.stringify({
+						roomId,
+						peerId,
+						guestId: peerId,
+						action: "request_join",
+						name: guestName.trim() || "Guest",
+						spokenLang,
+					}),
+				});
+				const data = (await res.json().catch(() => ({}))) as { admitted?: boolean; denied?: boolean };
+				if (data.admitted) {
+					setAdmitted(true);
+					setWaitingForHost(false);
+				} else if (data.denied) {
+					setDenied(true);
+					setWaitingForHost(false);
+				}
+			} catch {
+				// Ignore transient network errors
+			}
+		}, 2000);
+		return () => clearInterval(timer);
+	}, [waitingForHost, admitted, denied, roomId, peerId, guestName, spokenLang]);
+
+	// Initialize local camera + microphone once admitted
+	useEffect(() => {
+		if (!admitted) return;
 		let cancelled = false;
 		async function initMedia() {
 			try {
@@ -124,19 +218,33 @@ function MeetingRoomContent() {
 				if (localVideoRef.current) {
 					localVideoRef.current.srcObject = stream;
 				}
+				setCameraOff(false);
+				setMuted(false);
+				setMediaNotice(null);
 			} catch {
 				setCameraOff(true);
 				setMuted(true);
+				setMediaNotice("Camera/microphone permission not granted yet. Click the camera or mic icon to retry.");
 			}
 		}
 		void initMedia();
 		return () => {
 			cancelled = true;
 			localStreamRef.current?.getTracks().forEach((t) => t.stop());
+			localStreamRef.current = null;
 			pcsRef.current.forEach((pc) => pc.close());
 			pcsRef.current.clear();
 		};
-	}, []);
+	}, [admitted]);
+
+	// Re-bind local video element whenever cameraOff toggles back to false
+	useEffect(() => {
+		if (!cameraOff && !screenSharing && localVideoRef.current && localStreamRef.current) {
+			localVideoRef.current.srcObject = localStreamRef.current;
+		}
+	}, [cameraOff, screenSharing, admitted]);
+
+	const displayName = currentUser?.name || currentUser?.email || guestName.trim() || "Guest";
 
 	const sendSignal = useCallback(
 		async (body: Record<string, unknown>) => {
@@ -144,13 +252,16 @@ function MeetingRoomContent() {
 				const res = await authFetch("/api/meet/signal", {
 					method: "POST",
 					headers: { "Content-Type": "application/json" },
+					redirectOnUnauthorized: false,
 					body: JSON.stringify({
 						roomId,
 						peerId,
-						name: currentUser?.name || currentUser?.email || "Guest",
+						guestId: peerId,
+						name: displayName,
 						muted,
 						cameraOff,
 						screenSharing,
+						handRaised,
 						spokenLang,
 						...body,
 					}),
@@ -158,6 +269,7 @@ function MeetingRoomContent() {
 				if (!res.ok) return null;
 				return (await res.json()) as {
 					participants?: Participant[];
+					waitingGuests?: WaitingGuest[];
 					captions?: CaptionItem[];
 					chat?: ChatItem[];
 					signals?: SignalPacket[];
@@ -166,7 +278,7 @@ function MeetingRoomContent() {
 				return null;
 			}
 		},
-		[roomId, peerId, currentUser?.name, currentUser?.email, muted, cameraOff, screenSharing, spokenLang],
+		[roomId, peerId, displayName, muted, cameraOff, screenSharing, handRaised, spokenLang],
 	);
 
 	const getOrCreatePeerConnection = useCallback(
@@ -204,7 +316,6 @@ function MeetingRoomContent() {
 		[sendSignal],
 	);
 
-	// Translate incoming captions to listener's selected targetLang
 	const syncTranslations = useCallback(
 		async (incoming: CaptionItem[]) => {
 			const updated = await Promise.all(
@@ -214,7 +325,7 @@ function MeetingRoomContent() {
 					if (cached) return { ...item, translatedText: cached };
 
 					try {
-						const res = await authFetch("/api/meet/translate", {
+						const res = await fetch("/api/meet/translate", {
 							method: "POST",
 							headers: { "Content-Type": "application/json" },
 							body: JSON.stringify({
@@ -248,8 +359,9 @@ function MeetingRoomContent() {
 		[targetLang, ttsEnabled, peerId],
 	);
 
-	// Heartbeat & WebRTC signaling loop
+	// Heartbeat & WebRTC signaling loop once admitted
 	useEffect(() => {
+		if (!admitted) return;
 		let active = true;
 
 		async function tick(action: "join" | "heartbeat") {
@@ -258,12 +370,12 @@ function MeetingRoomContent() {
 
 			const list = data.participants ?? [];
 			setParticipants(list);
+			if (data.waitingGuests) setWaitingGuests(data.waitingGuests);
 			setChat(data.chat ?? []);
 			if (data.captions) {
 				void syncTranslations(data.captions);
 			}
 
-			// Handle incoming WebRTC signals
 			for (const sig of data.signals ?? []) {
 				if (handledSignalsRef.current.has(sig.id)) continue;
 				handledSignalsRef.current.add(sig.id);
@@ -284,7 +396,6 @@ function MeetingRoomContent() {
 				}
 			}
 
-			// Initiate WebRTC offer to peers with lexicographically greater peerId
 			for (const p of list) {
 				if (p.peerId === peerId) continue;
 				if (!pcsRef.current.has(p.peerId) && peerId < p.peerId) {
@@ -307,11 +418,11 @@ function MeetingRoomContent() {
 			clearInterval(timer);
 			void sendSignal({ action: "leave" });
 		};
-	}, [peerId, sendSignal, getOrCreatePeerConnection, syncTranslations]);
+	}, [admitted, peerId, sendSignal, getOrCreatePeerConnection, syncTranslations]);
 
-	// Continuous Live Speech Recognition when unmuted and captions enabled
+	// Continuous Live Speech Recognition
 	useEffect(() => {
-		if (typeof window === "undefined") return;
+		if (!admitted || typeof window === "undefined") return;
 		const win = window as unknown as {
 			SpeechRecognition?: new () => {
 				continuous: boolean;
@@ -354,15 +465,13 @@ function MeetingRoomContent() {
 				void sendSignal({ action: "caption", text: last[0].transcript.trim() });
 			}
 		};
-		rec.onerror = () => {
-			// Ignore transient speech recognition errors
-		};
+		rec.onerror = () => undefined;
 		rec.onend = () => {
 			if (!stopped) {
 				try {
 					rec.start();
 				} catch {
-					// Ignore restart failure
+					// Ignore restart error
 				}
 			}
 		};
@@ -370,7 +479,7 @@ function MeetingRoomContent() {
 		try {
 			rec.start();
 		} catch {
-			// Ignore initial start failure
+			// Ignore start error
 		}
 		return () => {
 			stopped = true;
@@ -380,22 +489,75 @@ function MeetingRoomContent() {
 				// Ignore stop error
 			}
 		};
-	}, [muted, captionsEnabled, spokenLang, sendSignal]);
+	}, [admitted, muted, captionsEnabled, spokenLang, sendSignal]);
 
-	function toggleMute() {
+	async function toggleMute() {
 		const next = !muted;
+		if (!next) {
+			const audioTracks = localStreamRef.current?.getAudioTracks() ?? [];
+			if (audioTracks.length === 0) {
+				try {
+					const audioStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+					const track = audioStream.getAudioTracks()[0];
+					if (track) {
+						if (!localStreamRef.current) localStreamRef.current = new MediaStream();
+						localStreamRef.current.addTrack(track);
+						pcsRef.current.forEach((pc) => pc.addTrack(track, localStreamRef.current!));
+						setMediaNotice(null);
+					}
+				} catch {
+					setMediaNotice("Microphone permission was denied by your browser.");
+					return;
+				}
+			} else {
+				audioTracks.forEach((t) => {
+					t.enabled = true;
+				});
+			}
+		} else {
+			localStreamRef.current?.getAudioTracks().forEach((t) => {
+				t.enabled = false;
+			});
+		}
 		setMuted(next);
-		localStreamRef.current?.getAudioTracks().forEach((t) => {
-			t.enabled = !next;
-		});
 	}
 
-	function toggleCamera() {
+	async function toggleCamera() {
 		const next = !cameraOff;
+		if (!next) {
+			const videoTracks = localStreamRef.current?.getVideoTracks() ?? [];
+			if (videoTracks.length === 0 || videoTracks.every((t) => t.readyState === "ended")) {
+				try {
+					const camStream = await navigator.mediaDevices.getUserMedia({ video: true });
+					const track = camStream.getVideoTracks()[0];
+					if (track) {
+						if (!localStreamRef.current) localStreamRef.current = new MediaStream();
+						localStreamRef.current.addTrack(track);
+						pcsRef.current.forEach((pc) => {
+							const sender = pc.getSenders().find((s) => s.track?.kind === "video");
+							if (sender) void sender.replaceTrack(track);
+							else pc.addTrack(track, localStreamRef.current!);
+						});
+						if (localVideoRef.current) {
+							localVideoRef.current.srcObject = localStreamRef.current;
+						}
+						setMediaNotice(null);
+					}
+				} catch {
+					setMediaNotice("Camera permission was denied or no camera device was found.");
+					return;
+				}
+			} else {
+				videoTracks.forEach((t) => {
+					t.enabled = true;
+				});
+			}
+		} else {
+			localStreamRef.current?.getVideoTracks().forEach((t) => {
+				t.enabled = false;
+			});
+		}
 		setCameraOff(next);
-		localStreamRef.current?.getVideoTracks().forEach((t) => {
-			t.enabled = !next;
-		});
 	}
 
 	async function toggleScreenShare() {
@@ -428,6 +590,29 @@ function MeetingRoomContent() {
 		}
 	}
 
+	async function handleGuestRequestJoin(e: React.FormEvent) {
+		e.preventDefault();
+		if (!guestName.trim()) return;
+		setWaitingForHost(true);
+		await fetch("/api/meet/signal", {
+			method: "POST",
+			headers: { "Content-Type": "application/json" },
+			body: JSON.stringify({
+				roomId,
+				peerId,
+				guestId: peerId,
+				action: "request_join",
+				name: guestName.trim(),
+				spokenLang,
+			}),
+		});
+	}
+
+	async function handleAdmitGuest(guestId: string, admit: boolean) {
+		await sendSignal({ action: admit ? "admit_guest" : "deny_guest", guestId });
+		setWaitingGuests((prev) => prev.filter((g) => g.guestId !== guestId));
+	}
+
 	async function handleSendChat(e: React.FormEvent) {
 		e.preventDefault();
 		if (!chatInput.trim()) return;
@@ -451,13 +636,120 @@ function MeetingRoomContent() {
 		setTimeout(() => setCopied(false), 2000);
 	}
 
+	if (notFound) {
+		return (
+			<div className="flex min-h-dvh items-center justify-center bg-[#f6f8fc] p-6">
+				<Card className="max-w-md w-full rounded-3xl bg-white p-8 text-center space-y-4 shadow-sm">
+					<img src="/qurexmeeting-logo.jpg" alt="QurexMeeting" className="mx-auto h-14 w-14 rounded-2xl object-contain" />
+					<h1 className="text-xl font-bold text-neutral-900">Meeting Not Found</h1>
+					<p className="text-sm text-neutral-500">This meeting link has expired or does not exist.</p>
+					<Button onClick={() => router.push("/meet")} className="rounded-full bg-blue-600 text-white">
+						Go to QurexMeeting
+					</Button>
+				</Card>
+			</div>
+		);
+	}
+
+	if (denied) {
+		return (
+			<div className="flex min-h-dvh items-center justify-center bg-[#f6f8fc] p-6">
+				<Card className="max-w-md w-full rounded-3xl bg-white p-8 text-center space-y-4 shadow-sm">
+					<img src="/qurexmeeting-logo.jpg" alt="QurexMeeting" className="mx-auto h-14 w-14 rounded-2xl object-contain" />
+					<h1 className="text-xl font-bold text-neutral-900">Join Request Declined</h1>
+					<p className="text-sm text-neutral-500">The meeting host did not admit your request to join.</p>
+				</Card>
+			</div>
+		);
+	}
+
+	// External Guest Pre-Join & Waiting Room (No registration required!)
+	if (admitted === false) {
+		return (
+			<div className="flex min-h-dvh items-center justify-center bg-[#f6f8fc] p-6">
+				<Card className="max-w-md w-full rounded-3xl border border-neutral-200 bg-white p-8 space-y-6 shadow-lg">
+					<div className="flex items-center gap-3">
+						<img src="/qurexmeeting-logo.jpg" alt="QurexMeeting" className="h-12 w-12 rounded-2xl object-contain border border-neutral-100 p-1" />
+						<div>
+							<h1 className="text-lg font-bold text-neutral-900">{roomTitle}</h1>
+							<p className="text-xs text-neutral-500">Host: {hostName || "Organizer"} • {roomId}</p>
+						</div>
+					</div>
+
+					{waitingForHost ? (
+						<div className="rounded-2xl bg-blue-50 border border-blue-200/70 p-6 text-center space-y-3">
+							<div className="mx-auto h-8 w-8 animate-spin rounded-full border-2 border-blue-600 border-t-transparent" />
+							<h2 className="text-base font-semibold text-blue-950">Waiting for host to let you in...</h2>
+							<p className="text-xs text-blue-800">
+								You don&apos;t need an account. You will join automatically as soon as the host clicks Admit.
+							</p>
+						</div>
+					) : (
+						<form onSubmit={handleGuestRequestJoin} className="space-y-4">
+							<div className="space-y-1.5">
+								<Label htmlFor="guest-name">Your Name</Label>
+								<Input
+									id="guest-name"
+									value={guestName}
+									onChange={(e) => setGuestName(e.target.value)}
+									placeholder="Enter your name to join"
+									required
+									className="rounded-xl"
+								/>
+							</div>
+							<div className="grid gap-3 sm:grid-cols-2">
+								<div className="space-y-1.5">
+									<Label htmlFor="guest-speak" className="text-xs">I speak</Label>
+									<select
+										id="guest-speak"
+										value={spokenLang}
+										onChange={(e) => setSpokenLang(e.target.value)}
+										className="h-10 w-full rounded-xl border border-neutral-200 bg-white px-2.5 text-sm"
+									>
+										{MEET_LANGUAGES.map((l) => (
+											<option key={l.code} value={l.code}>{l.label}</option>
+										))}
+									</select>
+								</div>
+								<div className="space-y-1.5">
+									<Label htmlFor="guest-out" className="text-xs">Translate to</Label>
+									<select
+										id="guest-out"
+										value={targetLang}
+										onChange={(e) => setTargetLang(e.target.value)}
+										className="h-10 w-full rounded-xl border border-blue-200 bg-blue-50/40 px-2.5 text-sm font-medium text-blue-900"
+									>
+										{MEET_LANGUAGES.map((l) => (
+											<option key={l.code} value={l.code}>{l.label}</option>
+										))}
+									</select>
+								</div>
+							</div>
+							<Button type="submit" className="w-full rounded-full bg-blue-600 hover:bg-blue-700 text-white py-2.5">
+								Ask to Join Meeting
+							</Button>
+						</form>
+					)}
+				</Card>
+			</div>
+		);
+	}
+
+	if (admitted === null) {
+		return (
+			<div className="flex min-h-dvh items-center justify-center bg-neutral-950 text-white">
+				<p className="text-sm text-neutral-400">Joining QurexMeeting...</p>
+			</div>
+		);
+	}
+
 	const remotePeers = participants.filter((p) => p.peerId !== peerId);
 	const latestCaption = captions[captions.length - 1];
 
 	return (
 		<div className="flex h-dvh flex-col bg-neutral-950 text-white">
 			{/* Top Header */}
-			<header className="flex flex-wrap items-center justify-between gap-3 border-b border-neutral-800 px-4 py-3 md:px-6">
+			<header className="flex flex-wrap items-center justify-between gap-3 border-b border-neutral-800/80 bg-neutral-950/90 px-4 py-3 md:px-6">
 				<div className="flex items-center gap-3">
 					<img
 						src="/qurexmeeting-logo.jpg"
@@ -466,20 +758,21 @@ function MeetingRoomContent() {
 					/>
 					<div>
 						<div className="flex items-center gap-2">
-							<h1 className="text-sm font-semibold">QurexMeeting</h1>
+							<h1 className="text-sm font-semibold">{roomTitle}</h1>
 							<span className="rounded-full bg-neutral-800 px-2.5 py-0.5 font-mono text-[11px] text-neutral-300">
 								{roomId}
 							</span>
 						</div>
-						<p className="text-[11px] text-neutral-400">
-							{participants.length || 1} participant{(participants.length || 1) === 1 ? "" : "s"} • Live AI Translation Active
+						<p className="text-[11px] text-neutral-400 flex items-center gap-1.5">
+							<Users className="h-3 w-3" />
+							{participants.length || 1} in call • Live AI Translation
 						</p>
 					</div>
 				</div>
 
-				{/* Live Language Switchers */}
+				{/* Live Language Switchers & Copy Invite */}
 				<div className="flex flex-wrap items-center gap-2">
-					<div className="flex items-center gap-1.5 rounded-full bg-neutral-900 border border-neutral-800 px-3 py-1 text-xs">
+					<div className="flex items-center gap-1.5 rounded-full bg-neutral-900 border border-neutral-800 px-3 py-1.5 text-xs">
 						<span className="text-neutral-400">Speak:</span>
 						<select
 							value={spokenLang}
@@ -494,7 +787,7 @@ function MeetingRoomContent() {
 						</select>
 					</div>
 
-					<div className="flex items-center gap-1.5 rounded-full bg-blue-600/20 border border-blue-500/40 px-3 py-1 text-xs">
+					<div className="flex items-center gap-1.5 rounded-full bg-blue-600/20 border border-blue-500/40 px-3 py-1.5 text-xs">
 						<Globe2 className="h-3.5 w-3.5 text-blue-400" />
 						<span className="text-blue-200">Output:</span>
 						<select
@@ -523,30 +816,71 @@ function MeetingRoomContent() {
 				</div>
 			</header>
 
+			{/* Host Waiting Room Admit/Deny Banner */}
+			{waitingGuests.length > 0 && (
+				<div className="border-b border-blue-900/50 bg-blue-950/70 px-4 py-2.5 md:px-6 flex flex-wrap items-center justify-between gap-3">
+					<div className="flex items-center gap-2 text-xs text-blue-100">
+						<span className="h-2 w-2 rounded-full bg-blue-400 animate-pulse" />
+						<span>
+							<strong>{waitingGuests[0].name}</strong> wants to join this meeting
+							{waitingGuests.length > 1 ? ` (+${waitingGuests.length - 1} waiting)` : ""}
+						</span>
+					</div>
+					<div className="flex items-center gap-2">
+						<Button
+							type="button"
+							size="sm"
+							onClick={() => void handleAdmitGuest(waitingGuests[0].guestId, false)}
+							className="h-7 rounded-full bg-neutral-800 hover:bg-neutral-700 text-xs text-white px-3"
+						>
+							Deny
+						</Button>
+						<Button
+							type="button"
+							size="sm"
+							onClick={() => void handleAdmitGuest(waitingGuests[0].guestId, true)}
+							className="h-7 rounded-full bg-blue-600 hover:bg-blue-500 text-xs text-white px-4 font-semibold"
+						>
+							Admit
+						</Button>
+					</div>
+				</div>
+			)}
+
+			{mediaNotice && (
+				<div className="bg-amber-950/70 border-b border-amber-800/50 px-4 py-2 text-center text-xs text-amber-200">
+					{mediaNotice}
+				</div>
+			)}
+
 			{/* Stage + Side Panel */}
 			<div className="flex min-h-0 flex-1 flex-col lg:flex-row">
 				{/* Video Stage */}
 				<div className="relative flex flex-1 flex-col justify-between p-4 overflow-y-auto">
 					<div className={`grid gap-4 my-auto ${remotePeers.length === 0 ? "max-w-3xl mx-auto w-full" : remotePeers.length === 1 ? "grid-cols-1 md:grid-cols-2" : "grid-cols-1 md:grid-cols-2 xl:grid-cols-3"}`}>
 						{/* Local Video */}
-						<div className="relative aspect-video overflow-hidden rounded-3xl bg-neutral-900 border border-neutral-800 flex items-center justify-center">
-							{!cameraOff ? (
+						<div className="relative aspect-video overflow-hidden rounded-3xl bg-neutral-900 border border-neutral-800 flex items-center justify-center shadow-lg">
+							{!cameraOff || screenSharing ? (
 								<video ref={localVideoRef} autoPlay muted playsInline className="h-full w-full object-cover" />
 							) : (
 								<div className="flex flex-col items-center gap-2 text-neutral-400">
 									<div className="flex h-16 w-16 items-center justify-center rounded-full bg-blue-600 text-xl font-bold text-white">
-										{(currentUser?.name || currentUser?.email || "Y").charAt(0).toUpperCase()}
+										{displayName.charAt(0).toUpperCase()}
 									</div>
 									<span className="text-xs">Camera Off</span>
 								</div>
 							)}
-							<div className="absolute bottom-3 left-3 flex items-center gap-2 rounded-full bg-black/60 px-3 py-1 text-xs font-medium text-white backdrop-blur-sm">
-								<span>You ({currentUser?.name || "Host"})</span>
+							{handRaised && (
+								<span className="absolute top-3 right-3 rounded-full bg-amber-500 px-2.5 py-1 text-xs font-semibold text-black shadow">
+									✋ Hand Raised
+								</span>
+							)}
+							<div className="absolute bottom-3 left-3 flex items-center gap-2 rounded-full bg-black/65 px-3 py-1 text-xs font-medium text-white backdrop-blur-sm">
+								<span>You ({displayName})</span>
 								{muted && <span className="text-red-400">• Muted</span>}
 							</div>
 						</div>
 
-						{/* Remote Participants */}
 						{remotePeers.map((p) => (
 							<RemoteVideoTile key={p.peerId} stream={remoteStreams[p.peerId]} participant={p} />
 						))}
@@ -556,11 +890,9 @@ function MeetingRoomContent() {
 					{captionsEnabled && (
 						<div className="mx-auto mt-4 w-full max-w-3xl rounded-2xl border border-neutral-800 bg-black/80 px-5 py-3 backdrop-blur-md">
 							<div className="flex items-center justify-between text-[11px] text-neutral-400 mb-1">
-								<span>
-									Live Translation ({getLanguageLabel(targetLang)})
-								</span>
+								<span>Live Translation ({getLanguageLabel(targetLang)})</span>
 								{!speechSupported && (
-									<span className="text-amber-400">Browser voice capture unavailable — type below to translate live</span>
+									<span className="text-amber-400">Use side box to translate live text</span>
 								)}
 							</div>
 							{latestCaption ? (
@@ -575,14 +907,14 @@ function MeetingRoomContent() {
 								</div>
 							) : (
 								<p className="text-sm text-neutral-500">
-									Speak into your microphone (or type in the Live Translate box) to broadcast translated captions...
+									Speak into your mic or type in the Live Translation box to broadcast translated captions...
 								</p>
 							)}
 						</div>
 					)}
 				</div>
 
-				{/* Right Side Panel: Live Transcript & Chat */}
+				{/* Right Side Panel */}
 				<aside className="flex w-full flex-col border-t border-neutral-800 bg-neutral-900/90 lg:w-96 lg:border-l lg:border-t-0">
 					<div className="flex border-b border-neutral-800 p-2 gap-1">
 						<button
@@ -605,7 +937,7 @@ function MeetingRoomContent() {
 						{sideTab === "transcript" ? (
 							captions.length === 0 ? (
 								<p className="text-xs text-neutral-500 text-center py-8">
-									Live spoken &amp; translated captions will appear here in real time.
+									Live spoken &amp; translated captions appear here in real time.
 								</p>
 							) : (
 								captions.map((c) => (
@@ -658,67 +990,147 @@ function MeetingRoomContent() {
 				</aside>
 			</div>
 
-			{/* Bottom Control Bar */}
-			<footer className="flex flex-wrap items-center justify-center gap-3 border-t border-neutral-800 bg-neutral-950 px-4 py-3">
-				<Button
+			{/* Sleek Icon-Based Control Bar */}
+			<footer className="flex flex-wrap items-center justify-center gap-3 border-t border-neutral-800/80 bg-neutral-950 px-4 py-3.5">
+				{/* Mic */}
+				<button
 					type="button"
-					onClick={toggleMute}
-					className={`rounded-full px-5 ${muted ? "bg-red-600 hover:bg-red-700 text-white" : "bg-neutral-800 hover:bg-neutral-700 text-white"}`}
+					onClick={() => void toggleMute()}
+					title={muted ? "Unmute Microphone" : "Mute Microphone"}
+					aria-label={muted ? "Unmute Microphone" : "Mute Microphone"}
+					className={`flex h-12 w-12 items-center justify-center rounded-full transition ${
+						muted ? "bg-red-600 hover:bg-red-700 text-white" : "bg-neutral-800 hover:bg-neutral-700 text-white"
+					}`}
 				>
-					{muted ? "Unmute Mic" : "Mute Mic"}
-				</Button>
+					{muted ? (
+						<svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+							<line x1="2" x2="22" y1="2" y2="22" />
+							<path d="M18.89 13.23A7.12 7.12 0 0 0 19 12v-2" />
+							<path d="M5 10v2a7 7 0 0 0 12 5" />
+							<path d="M15 9.34V5a3 3 0 0 0-5.68-1.33" />
+							<path d="M9 9v3a3 3 0 0 0 5.12 2.12" />
+							<line x1="12" x2="12" y1="19" y2="22" />
+						</svg>
+					) : (
+						<svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+							<path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z" />
+							<path d="M19 10v2a7 7 0 0 1-14 0v-2" />
+							<line x1="12" x2="12" y1="19" y2="22" />
+						</svg>
+					)}
+				</button>
 
-				<Button
+				{/* Camera */}
+				<button
 					type="button"
-					onClick={toggleCamera}
-					className={`rounded-full px-5 ${cameraOff ? "bg-red-600 hover:bg-red-700 text-white" : "bg-neutral-800 hover:bg-neutral-700 text-white"}`}
+					onClick={() => void toggleCamera()}
+					title={cameraOff ? "Start Camera" : "Stop Camera"}
+					aria-label={cameraOff ? "Start Camera" : "Stop Camera"}
+					className={`flex h-12 w-12 items-center justify-center rounded-full transition ${
+						cameraOff ? "bg-red-600 hover:bg-red-700 text-white" : "bg-neutral-800 hover:bg-neutral-700 text-white"
+					}`}
 				>
-					{cameraOff ? "Start Camera" : "Stop Camera"}
-				</Button>
+					{cameraOff ? (
+						<svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+							<path d="M10.66 6H14a2 2 0 0 1 2 2v2.5l5.248-3.062A.5.5 0 0 1 22 7.87v8.196" />
+							<path d="M16 16a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h2" />
+							<path d="m2 2 20 20" />
+						</svg>
+					) : (
+						<svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+							<path d="m22 8-6 4 6 4V8Z" />
+							<rect width="14" height="12" x="2" y="6" rx="2" ry="2" />
+						</svg>
+					)}
+				</button>
 
-				<Button
+				{/* Screen Share */}
+				<button
 					type="button"
 					onClick={() => void toggleScreenShare()}
-					className={`rounded-full px-5 ${screenSharing ? "bg-blue-600 hover:bg-blue-700 text-white" : "bg-neutral-800 hover:bg-neutral-700 text-white"}`}
+					title={screenSharing ? "Stop Screen Share" : "Share Screen"}
+					aria-label={screenSharing ? "Stop Screen Share" : "Share Screen"}
+					className={`flex h-12 w-12 items-center justify-center rounded-full transition ${
+						screenSharing ? "bg-blue-600 hover:bg-blue-700 text-white" : "bg-neutral-800 hover:bg-neutral-700 text-white"
+					}`}
 				>
-					{screenSharing ? "Stop Sharing" : "Share Screen"}
-				</Button>
+					<svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+						<rect width="20" height="14" x="2" y="3" rx="2" />
+						<line x1="8" x2="16" y1="21" y2="21" />
+						<line x1="12" x2="12" y1="17" y2="21" />
+						<path d="m9 10 3-3 3 3" />
+						<path d="M12 7v7" />
+					</svg>
+				</button>
 
-				<Button
+				{/* Live Captions & Translation */}
+				<button
 					type="button"
 					onClick={() => setCaptionsEnabled((v) => !v)}
-					className={`rounded-full px-5 ${captionsEnabled ? "bg-blue-600 hover:bg-blue-700 text-white" : "bg-neutral-800 hover:bg-neutral-700 text-white"}`}
+					title={captionsEnabled ? "Disable Live Translation Captions" : "Enable Live Translation Captions"}
+					aria-label="Toggle Live Translation Captions"
+					className={`flex h-12 w-12 items-center justify-center rounded-full transition ${
+						captionsEnabled ? "bg-blue-600 hover:bg-blue-700 text-white" : "bg-neutral-800 hover:bg-neutral-700 text-white"
+					}`}
 				>
-					{captionsEnabled ? "Live Translate: ON" : "Live Translate: OFF"}
-				</Button>
+					<svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+						<rect width="18" height="14" x="3" y="5" rx="2" />
+						<path d="M7 15h4M15 15h2M7 11h2M13 11h4" />
+					</svg>
+				</button>
 
-				<Button
+				{/* Live Voice Translation (TTS) */}
+				<button
 					type="button"
 					onClick={() => setTtsEnabled((v) => !v)}
-					className={`rounded-full px-5 ${ttsEnabled ? "bg-emerald-600 hover:bg-emerald-700 text-white" : "bg-neutral-800 hover:bg-neutral-700 text-white"}`}
+					title={ttsEnabled ? "Disable Translated Voice Audio" : "Speak Translated Captions Aloud"}
+					aria-label="Toggle Translated Voice Audio"
+					className={`flex h-12 w-12 items-center justify-center rounded-full transition ${
+						ttsEnabled ? "bg-emerald-600 hover:bg-emerald-700 text-white" : "bg-neutral-800 hover:bg-neutral-700 text-white"
+					}`}
 				>
-					{ttsEnabled ? "Voice Audio: ON" : "Voice Audio: OFF"}
-				</Button>
+					<svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+						<polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+						<path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
+						<path d="M19.07 4.93a10 10 0 0 1 0 14.14" />
+					</svg>
+				</button>
 
-				<Button
+				{/* Raise Hand */}
+				<button
+					type="button"
+					onClick={() => setHandRaised((v) => !v)}
+					title={handRaised ? "Lower Hand" : "Raise Hand"}
+					aria-label="Toggle Raise Hand"
+					className={`flex h-12 w-12 items-center justify-center rounded-full transition ${
+						handRaised ? "bg-amber-500 hover:bg-amber-600 text-black" : "bg-neutral-800 hover:bg-neutral-700 text-white"
+					}`}
+				>
+					<svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+						<path d="M18 11V6a2 2 0 0 0-2-2a2 2 0 0 0-2 2" />
+						<path d="M14 10V4a2 2 0 0 0-2-2a2 2 0 0 0-2 2v2" />
+						<path d="M10 10.5V6a2 2 0 0 0-2-2a2 2 0 0 0-2 2v8" />
+						<path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15" />
+					</svg>
+				</button>
+
+				{/* End / Leave Call */}
+				<button
 					type="button"
 					onClick={() => {
 						void sendSignal({ action: "leave" });
-						router.push("/meet");
+						router.push(currentUser ? "/meet" : "/");
 					}}
-					className="rounded-full bg-red-600 hover:bg-red-700 px-6 text-white font-semibold"
+					title="Leave Meeting"
+					aria-label="Leave Meeting"
+					className="flex h-12 w-16 items-center justify-center rounded-full bg-red-600 hover:bg-red-700 text-white shadow-md transition"
 				>
-					Leave Meeting
-				</Button>
+					<svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+						<path d="M10.68 13.31a16 16 0 0 0 3.41 2.6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7 2 2 0 0 1 1.72 2v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.42 19.42 0 0 1-3.33-2.67m-2.67-3.34a19.79 19.79 0 0 1-3.07-8.63A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91" />
+						<line x1="22" x2="2" y1="2" y2="22" />
+					</svg>
+				</button>
 			</footer>
 		</div>
-	);
-}
-
-export default function MeetRoomPage() {
-	return (
-		<AuthGuard requireMailbox>
-			<MeetingRoomContent />
-		</AuthGuard>
 	);
 }

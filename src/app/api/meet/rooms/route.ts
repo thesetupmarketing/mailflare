@@ -3,18 +3,27 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getDb } from "@/db";
 import { appSettings } from "@/db/schema";
-import { requireUser } from "@/lib/auth/cookies";
+import { getCurrentUser, requireUser } from "@/lib/auth/cookies";
 import { getEnv } from "@/lib/cloudflare";
 
 export type MeetParticipant = {
 	peerId: string;
 	userId: string;
 	name: string;
+	isHost?: boolean;
 	muted: boolean;
 	cameraOff: boolean;
 	screenSharing: boolean;
+	handRaised?: boolean;
 	spokenLang: string;
 	lastSeen: number;
+};
+
+export type MeetWaitingGuest = {
+	guestId: string;
+	name: string;
+	spokenLang: string;
+	requestedAt: number;
 };
 
 export type MeetCaption = {
@@ -49,6 +58,9 @@ export type MeetRoomState = {
 	hostName: string;
 	createdAt: string;
 	participants: MeetParticipant[];
+	waitingGuests?: MeetWaitingGuest[];
+	admittedGuestIds?: string[];
+	deniedGuestIds?: string[];
 	captions: MeetCaption[];
 	chat: MeetChatMessage[];
 	signals: MeetSignalPacket[];
@@ -108,6 +120,9 @@ export async function POST(request: Request) {
 		hostName: user.name || user.email,
 		createdAt: new Date().toISOString(),
 		participants: [],
+		waitingGuests: [],
+		admittedGuestIds: [],
+		deniedGuestIds: [],
 		captions: [],
 		chat: [],
 		signals: [],
@@ -118,14 +133,10 @@ export async function POST(request: Request) {
 
 export async function GET(request: Request) {
 	const env = getEnv();
-	try {
-		await requireUser(env, request);
-	} catch {
-		return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-	}
+	const user = await getCurrentUser(env, request).catch(() => null);
 	const url = new URL(request.url);
 	const roomId = url.searchParams.get("roomId")?.trim().toLowerCase();
-	const peerId = url.searchParams.get("peerId")?.trim() || "";
+	const guestId = url.searchParams.get("guestId")?.trim() || "";
 	if (!roomId) return NextResponse.json({ error: "roomId is required" }, { status: 400 });
 
 	const room = await readMeetRoom(env, roomId);
@@ -135,15 +146,19 @@ export async function GET(request: Request) {
 
 	const now = Date.now();
 	const activeParticipants = room.participants.filter((p) => now - p.lastSeen < 25_000);
-	const mySignals = peerId ? room.signals.filter((s) => s.toPeerId === peerId && now - s.timestamp < 30_000) : [];
+	const isHost = !!user && user.id === room.hostId;
+	const isAdmitted = !!user || (!!guestId && (room.admittedGuestIds ?? []).includes(guestId));
+	const isDenied = !user && !!guestId && (room.deniedGuestIds ?? []).includes(guestId);
 
 	return NextResponse.json({
 		roomId: room.roomId,
 		title: room.title,
 		hostName: room.hostName,
-		participants: activeParticipants,
-		captions: room.captions.slice(-30),
-		chat: room.chat.slice(-50),
-		signals: mySignals,
+		authenticated: !!user,
+		isHost,
+		admitted: isAdmitted,
+		denied: isDenied,
+		participantCount: activeParticipants.length,
+		waitingGuests: isHost ? (room.waitingGuests ?? []).filter((g) => now - g.requestedAt < 120_000) : [],
 	});
 }
