@@ -21,7 +21,7 @@ export async function PUT(request: Request, { params }: Params) {
 	const user = await requireUser(env, request);
 	if (!canManageDomains(user)) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 	if (!hasValidSessionMutationOrigin(request)) return NextResponse.json({ error: "Invalid origin" }, { status: 403 });
-	const domain = await getDomainForUser(env, user.id, id);
+	const domain = await getDomainForUser(env, user.id, id, user.isPrimaryAdmin);
 	if (!domain) return NextResponse.json({ error: "Not found" }, { status: 404 });
 	const parsed = z.object({ provider: z.enum(["none", "cloudflare", "resend", "ses"]) }).safeParse(await request.json().catch(() => null));
 	if (!parsed.success) return NextResponse.json({ error: "Unknown receiving provider" }, { status: 400 });
@@ -35,7 +35,7 @@ export async function PUT(request: Request, { params }: Params) {
 		}
 	}
 	await getDb(env).update(domains).set({ receivingProvider: parsed.data.provider }).where(eq(domains.id, domain.id));
-	return NextResponse.json({ domain: await getDomainForUser(env, user.id, id) }, { headers: { "Cache-Control": "no-store" } });
+	return NextResponse.json({ domain: await getDomainForUser(env, user.id, id, user.isPrimaryAdmin) }, { headers: { "Cache-Control": "no-store" } });
 }
 
 /** Which providers still have receiving configuration for this domain. */
@@ -43,7 +43,7 @@ export async function GET(request: Request, { params }: Params) {
 	const { id } = await params;
 	const env = getEnv();
 	const user = await requireUser(env, request);
-	const domain = await getDomainForUser(env, user.id, id);
+	const domain = await getDomainForUser(env, user.id, id, user.isPrimaryAdmin);
 	if (!domain) return NextResponse.json({ error: "Not found" }, { status: 404 });
 	return NextResponse.json(await receivingPresence(env, domain), { headers: { "Cache-Control": "no-store" } });
 }
@@ -55,7 +55,7 @@ export async function DELETE(request: Request, { params }: Params) {
 	const user = await requireUser(env, request);
 	if (!canManageDomains(user)) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 	if (!hasValidSessionMutationOrigin(request)) return NextResponse.json({ error: "Invalid origin" }, { status: 403 });
-	const domain = await getDomainForUser(env, user.id, id);
+	const domain = await getDomainForUser(env, user.id, id, user.isPrimaryAdmin);
 	if (!domain) return NextResponse.json({ error: "Not found" }, { status: 404 });
 	const parsed = z.object({ target: z.enum(["cloudflare", "resend", "ses"]) }).safeParse(await request.json().catch(() => null));
 	if (!parsed.success) return NextResponse.json({ error: "Unknown provider" }, { status: 400 });

@@ -129,11 +129,20 @@ function toBuffer(content: ArrayBuffer | ArrayBufferView | string): Buffer {
 	return Buffer.from(content.buffer, content.byteOffset, content.byteLength);
 }
 
-/** SMTP_URL wins; otherwise Cloudflare Email Sending when the account id and token are both set. */
+/** SMTP_URL wins; otherwise SMTP_HOST/PORT/USER/PASS, else Cloudflare Email Sending. */
 export function mailerConfigFromEnv(): MailerConfig {
 	const read = (name: string) => process.env[name]?.trim() || undefined;
 	const smtp = read("SMTP_URL");
 	if (smtp) return { kind: "smtp", url: smtp };
+	const host = read("SMTP_HOST");
+	if (host) {
+		const port = read("SMTP_PORT") || "587";
+		const secure = read("SMTP_SECURE") === "true" || port === "465";
+		const user = read("SMTP_USER");
+		const pass = read("SMTP_PASS");
+		const auth = user ? `${encodeURIComponent(user)}${pass ? `:${encodeURIComponent(pass)}` : ""}@` : "";
+		return { kind: "smtp", url: `${secure ? "smtps" : "smtp"}://${auth}${host}:${port}` };
+	}
 	const accountId = read("CF_ACCOUNT_ID");
 	const token = read("CF_TOKEN");
 	if (accountId && token) return { kind: "cloudflare", accountId, token };

@@ -17,7 +17,7 @@ export async function GET(request: Request, { params }: Params) {
 	const { id } = await params;
 	const env = getEnv();
 	const user = await requireUser(env, request);
-	const domain = await getDomainForUser(env, user.id, id);
+	const domain = await getDomainForUser(env, user.id, id, user.isPrimaryAdmin);
 	if (!domain) return NextResponse.json({ error: "Not found" }, { status: 404 });
 	if (!(await getAwsConfig(env))) return NextResponse.json({ credentials: false, ses: null }, { headers: noStore });
 	try {
@@ -34,7 +34,7 @@ export async function POST(request: Request, { params }: Params) {
 	const user = await requireUser(env, request);
 	if (!canManageDomains(user)) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 	if (!hasValidSessionMutationOrigin(request)) return NextResponse.json({ error: "Invalid origin" }, { status: 403 });
-	const domain = await getDomainForUser(env, user.id, id);
+	const domain = await getDomainForUser(env, user.id, id, user.isPrimaryAdmin);
 	if (!domain) return NextResponse.json({ error: "Not found" }, { status: 404 });
 	const body = (await request.json().catch(() => ({}))) as { action?: string };
 	try {

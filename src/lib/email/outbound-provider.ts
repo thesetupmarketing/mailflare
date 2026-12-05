@@ -3,6 +3,7 @@ import { getDb } from "@/db";
 import { appSettings, domains } from "@/db/schema";
 import { getAwsConfig, requireAwsConfig } from "@/lib/aws/config";
 import { isManualZone } from "@/lib/domains/provision";
+import { isOffWorkers } from "@/lib/runtime";
 import { sendSesEmail } from "@/lib/aws/ses";
 import { getEmailAddress } from "@/lib/email/address";
 import { fetchSentMessageId, resendClient, resendOmittedHeaders, resendSetsMessageId, type ResendClient } from "@/lib/email/resend-api";
@@ -77,7 +78,8 @@ export async function getOutboundProviderConfig(env: CloudflareEnv, fromAddress:
 	if (resend.apiKey) return { provider: "resend", apiKey: resend.apiKey };
 	const aws = await getAwsConfig(env);
 	if (aws) return { provider: "ses", config: aws };
-	if (!isManualZone(domain.zoneId)) return { provider: "cloudflare" };
+	const mailer = env.EMAIL as unknown as { configured?: boolean } | undefined;
+	if (!isManualZone(domain.zoneId) || (isOffWorkers(env) && mailer?.configured)) return { provider: "cloudflare" };
 
 	throw new Error(`No platform outbound mail provider (Self-Hosted Relay, Resend, Amazon SES, or Cloudflare) is configured yet for ${hostname}.`);
 }
