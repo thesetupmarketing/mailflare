@@ -16,7 +16,7 @@ export async function GET(request: Request, { params }: Params) {
 	const { id } = await params;
 	const env = getEnv();
 	const user = await requireUser(env, request);
-	const domain = await getDomainForUser(env, user.id, id, user.isPrimaryAdmin);
+	const domain = await getDomainForUser(env, user.id, id, canManageDomains(user));
 	if (!domain) return NextResponse.json({ error: "Not found" }, { status: 404 });
 	return NextResponse.json({ domain });
 }
@@ -35,7 +35,7 @@ export async function PATCH(request: Request, { params }: Params) {
 	if (typeof body?.dnsSkipped !== "boolean") {
 		return NextResponse.json({ error: "dnsSkipped must be a boolean" }, { status: 400 });
 	}
-	const domain = await getDomainForUser(env, user.id, id, user.isPrimaryAdmin);
+	const domain = await getDomainForUser(env, user.id, id, canManageDomains(user));
 	if (!domain) return NextResponse.json({ error: "Not found" }, { status: 404 });
 	if (body.verify === true) {
 		// Refresh the records the Domains page shows too; a failure there does not decide the warning.
